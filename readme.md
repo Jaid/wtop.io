@@ -47,7 +47,7 @@ Production: **bun run build** writes **dist/**. Development artifacts go to **ou
 | panels | all seven | Comma-separated panel keys, or none; checkbox list in setup |
 | columns | standard columns plus tags | Comma-separated process column keys, or none; pid, user, threads, state, container, compose, weight, read and write start disabled |
 | dateFormat | technical | american, european, worded or technical |
-| image | oven/bun:1.4.5-distroless | Bun/glibc collector image; tag or SHA-256 digest supported |
+| image | oven/bun distroless image of the pinned Bun version | Bun/glibc collector image; tag or SHA-256 digest supported |
 | lifetime | 120 | Idle collector lease in seconds |
 | addressSpace | auto | auto, local, loopback or public; explicit override for split-horizon DNS |
 

@@ -60,7 +60,7 @@ describe('docker helpers', () => {
     const encoder = new TextEncoder
     const decoder = new TextDecoder
     const frame = (stream: number, text: string) => frameBytes(encoder.encode(text), stream)
-    const {stdout, stderr} = demuxDockerStream(new Uint8Array([...frame(1, 'out1'), ...frame(2, 'err'), ...frame(1, 'out2')]))
+    const {stdout, stderr} = demuxDockerStream(Buffer.concat([frame(1, 'out1'), frame(2, 'err'), frame(1, 'out2')]))
     expect(decoder.decode(stdout)).toBe('out1out2')
     expect(decoder.decode(stderr)).toBe('err')
     const raw = encoder.encode('plain')

@@ -4,7 +4,7 @@
 
 Build with **bun install --frozen-lockfile && bun run build** and serve **dist/** from an HTTPS origin. No application backend or hosted metrics service is required. The browser contacts the configured Docker endpoint directly.
 
-For Cloudflare Pages, use that build command, the dist output directory and Bun 1.4.5. wrangler.jsonc follows this repository's Pages layout. public/_redirects supplies the SPA fallback for /setup and /demo; public/_headers sets no-referrer, nosniff, frame denial and conservative no-cache behavior. Other hosts must provide equivalent history fallback and headers. The files are deployment configuration, not proof that a domain or Pages project has been provisioned.
+For Cloudflare Pages, use that build command, the dist output directory and the Bun version pinned in package.json, which wrangler.jsonc repeats as BUN_VERSION. wrangler.jsonc follows this repository's Pages layout. public/_redirects supplies the SPA fallback for /setup and /demo; public/_headers sets no-referrer, nosniff, frame denial and conservative no-cache behavior. Other hosts must provide equivalent history fallback and headers. The files are deployment configuration, not proof that a domain or Pages project has been provisioned.
 
 ## Docker access is privileged
 
@@ -45,7 +45,7 @@ Wtop can declare local or loopback target address space when a secure page conta
 
 ## collector requirements
 
-The default collector image is oven/bun:1.4.5-distroless, pulled by the Docker daemon on demand. The target must permit privileged containers, host PID, host UTS and host cgroup namespaces. The application bundles its Bun collector and msgpackr into the startup command; no npm installation, shell, Python runtime, published agent port or custom image build is needed. An alternative image must provide Bun 1.4.5 and glibc, such as oven/bun:1.4.5-slim. Alpine/musl is not interchangeable with the glibc FFI binding. The distroless image was tested on x64; arm64 is an intended target but was not live-tested here. A digest-pinned image can be selected with the image parameter.
+The default collector image is the oven/bun distroless image of the pinned Bun version, pulled by the Docker daemon on demand. The target must permit privileged containers, host PID, host UTS and host cgroup namespaces. The application bundles its Bun collector and msgpackr into the startup command; no npm installation, shell, Python runtime, published agent port or custom image build is needed. An alternative image must provide the same Bun version and glibc, such as the matching oven/bun slim image. Alpine/musl is not interchangeable with the glibc FFI binding. The distroless image was tested on x64; arm64 is an intended target but was not live-tested here. A digest-pinned image can be selected with the image parameter.
 
 Configuration-fingerprinted collectors are shared only with compatible clients. By default a collector stops after 120 seconds without samples and Docker auto-removes it. Pausing or backgrounding the last client allows the collector to expire. A new active sample recreates it. Do not change or remove containers that merely have similar names; Wtop refuses incompatible same-name objects.
 

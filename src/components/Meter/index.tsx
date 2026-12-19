@@ -40,7 +40,7 @@ const Meter: FunctionComponent<Props> = ({className, segments, size = 'small', t
       color: segment.color,
     })
   }
-  return <div className={clsx(css.meter, css[size], className)} {...(tooltip ? tip : {})}>
+  return <div className={clsx(css.meter, css[size], className)} {...tooltip ? tip : {}}>
     {bars.map(bar => <PeakTrace key={`peak.${bar.key}`} className={css.segment} color={bar.color} offset={bar.offset} value={bar.width} />)}
     {bars.map(bar => <span
       key={bar.key} className={css.segment} style={{
