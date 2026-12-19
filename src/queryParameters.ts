@@ -7,6 +7,7 @@ import readPermalink, {parseBoolean, parseNumber} from 'read-permalink'
 import {argvModes} from '#src/lib/argv.ts'
 import {normalizeFilterButtons} from '#src/lib/filterButtons.ts'
 import {columnOptions, dateFormats, defaultColumns, defaultPanels, normalizeSelection, panelOptions} from '#src/lib/preferences.ts'
+import {collectorImage} from '#src/lib/procfs/image.ts'
 
 export type SortKey = 'age' | 'command' | 'compose' | 'container' | 'cpu' | 'io' | 'memory' | 'name' | 'pid' | 'read' | 'state' | 'threads' | 'user' | 'weight' | 'write'
 
@@ -76,8 +77,7 @@ export const defaults = {
   interval: 1000,
   /** seconds of history shown in graphs */
   history: 120,
-  /** image of the collector container, needs Bun 1.4.2 (distroless or slim) */
-  image: 'oven/bun:1.4.2-distroless',
+  image: collectorImage,
   /** seconds the agent container keeps running after the last request */
   lifetime: 120,
   /** `'censored'` to censor all argv values (like “--host=•••••••••• --port ••••”), `'hidden'` to fully omit argv from the dashboard */

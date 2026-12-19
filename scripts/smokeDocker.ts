@@ -1,4 +1,5 @@
 import {DockerClient, DockerError} from '#src/lib/docker/DockerClient.ts'
+import {collectorImage} from '#src/lib/procfs/image.ts'
 import {DockerSource} from '#src/lib/source/DockerSource.ts'
 
 const baseUrl = Bun.env.WTOP_DOCKER_URL
@@ -9,7 +10,7 @@ const bearer = Bun.env.WTOP_DOCKER_BEARER
 const options = {
   baseUrl,
   bearer,
-  image: 'oven/bun:1.4.2-distroless',
+  image: collectorImage,
   lifetime: 10,
   argv: 'hidden' as const,
 }

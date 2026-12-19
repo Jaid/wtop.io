@@ -4,7 +4,7 @@
 
 DockerSource and SimulationSource implement the same DataSource interface. Monitor derives rates from cumulative counters, retains chart history, tracks recent process load, manages pause/retry and emits UI events. The React/Wouter interface does not contain an alternate monitoring backend.
 
-The default collector uses **oven/bun:1.4.2-distroless**. Its startup command contains a self-contained Bun bundle, including msgpackr. There is no shell, Python dependency, npm installation, custom image build or published agent port. Bun serves a root-only Unix socket at /tmp/wtop.sock. A small Bun program invoked through Docker exec sends the request to that socket and returns its completed response.
+The default collector uses **oven/bun:1.4.5-distroless**. Its startup command contains a self-contained Bun bundle, including msgpackr. There is no shell, Python dependency, npm installation, custom image build or published agent port. Bun serves a root-only Unix socket at /tmp/wtop.sock. A small Bun program invoked through Docker exec sends the request to that socket and returns its completed response.
 
 ## transport and sampling cost
 
@@ -54,7 +54,7 @@ Collection rechecks start ticks to avoid combining different processes after PID
 
 Connection checks enumerate containers. Hostname, operating system, kernel, architecture, memory capacity and CPU count come from the collector, so **INFO and VERSION permissions are not required**. Live Docker version is deliberately omitted rather than requiring an extra permission for one cosmetic field.
 
-Linux x64 and arm64 with Bun 1.4.2 and glibc are the intended collector targets. The pinned distroless image was tested; a compatible slim image may be selected explicitly. Alpine/musl images are not drop-in replacements for the glibc FFI binding. Kernel pidfd support is required for safe signals. Docker Desktop exposes its Linux VM, not Windows or macOS host processes. Rootless daemons, user-namespace remapping and hardened kernels may prevent host access.
+Linux x64 and arm64 with Bun 1.4.5 and glibc are the intended collector targets. The pinned distroless image was tested; a compatible slim image may be selected explicitly. Alpine/musl images are not drop-in replacements for the glibc FFI binding. Kernel pidfd support is required for safe signals. Docker Desktop exposes its Linux VM, not Windows or macOS host processes. Rootless daemons, user-namespace remapping and hardened kernels may prevent host access.
 
 Clock ticks and page size come from Linux ELF auxiliary-vector fields AT_CLKTCK and AT_PAGESZ, not hard-coded constants or libc-specific sysconf enum values. Host absolute symlinks resolve against /proc/1/root, including NixOS chains. Filesystem probing is limited to recognized local filesystems and has an actual subprocess deadline; network, FUSE and automount filesystems are deliberately omitted.
 
