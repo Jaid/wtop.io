@@ -90,7 +90,8 @@ describe('process ancestry tags', () => {
       detached: true,
     })
     expect(hasProcessTag(newborn, 'detached')).toBe(true)
-    const old = (new ProcessAncestry).observe([row(21, {
+    const tracker = new ProcessAncestry
+    const old = tracker.observe([row(21, {
       age: 3600,
       ppid: 1,
     })], 1)[0]

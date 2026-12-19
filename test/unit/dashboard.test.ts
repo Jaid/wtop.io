@@ -39,13 +39,11 @@ describe('dashboard parameters', () => {
   test.each(['off', 'alerts', 'all'] as const)('round-trips sound=%s', sound => {
     expect(readQueryParameters(`https://wtop.io/${buildSearch({sound})}`).values.sound).toBe(sound)
   })
-  test('rejects obsolete boolean sound input', () => {
-    expect(readQueryParameters('https://wtop.io/?sound=true').errors.sound).toBeDefined()
-  })
   test('repeated filter parameters preserve order, colons, spaces and punctuation', () => {
     const buttons = ['Heavy:tag:heavy', 'Orphan:tag:orphan', 'CPU & I/O:tag:container name:worker']
     const search = buildSearch({filter_button: buttons})
-    expect(new URLSearchParams(search).getAll('filter_button')).toEqual(buttons)
+    const params = new URLSearchParams(search)
+    expect(params.getAll('filter_button')).toEqual(buttons)
     expect(readQueryParameters(`https://wtop.io/${search}`).values.filter_button).toEqual(buttons)
     expect(parseFilterButton(buttons[2])).toEqual({
       label: 'CPU & I/O',

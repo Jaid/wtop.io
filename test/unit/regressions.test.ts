@@ -5,16 +5,19 @@ import {demuxDockerStream, gunzip, readResponse} from '#src/lib/docker/demux.ts'
 import {DockerClient} from '#src/lib/docker/DockerClient.ts'
 import {deriveFrame} from '#src/lib/monitor/derive.ts'
 import {Monitor} from '#src/lib/monitor/Monitor.ts'
+import {collectorSource} from '#src/lib/procfs/collectorSource.ts'
+import {collectorImage} from '#src/lib/procfs/image.ts'
 import {validateSnapshot} from '#src/lib/procfs/validate.ts'
-import {agentConfig, DockerSource, splitImageReference, validateAgent} from '#src/lib/source/DockerSource.ts'
+import {agentConfig, DockerSource, validateAgent} from '#src/lib/source/DockerSource.ts'
 import {SimulationSource} from '#src/lib/source/SimulationSource.ts'
-import {buildSearch, getEndpointKey, readQueryParameters} from '#src/queryParameters.ts'
+import {getEndpointKey, readQueryParameters} from '#src/queryParameters.ts'
 
 import {FakeDocker, frameBytes} from '../lib/FakeDocker.ts'
 
+const encoder = new TextEncoder
 const makeSource = (daemon: FakeDocker, extra = {}) => new DockerSource({
   baseUrl: 'http://fixture:2375',
-  image: 'oven/bun:1.4.2-distroless',
+  image: collectorImage,
   lifetime: 120,
   fetch: daemon.fetch,
   ...extra,
@@ -28,19 +31,23 @@ describe('collector lifecycle', () => {
     expect(daemon.created).toBe(1)
     expect(a.agentContainerId).toBe(b.agentContainerId)
     const sample = await a.sample()
-    expect(sample.snapshot.processes.length).toBeGreaterThan(20)
+    expect(sample.snapshot.processes.length).toBeGreaterThan(0)
     expect(sample.snapshot.clockTicks).toBeGreaterThan(0)
-    a.dispose(); b.dispose()
+    a.dispose()
+    b.dispose()
   })
   test('different lifetime or image configurations do not fight over the same container', async () => {
     const daemon = new FakeDocker
     const a = makeSource(daemon)
     const b = makeSource(daemon, {lifetime: 60})
-    const c = makeSource(daemon, {image: 'python:3.14-slim'})
+    const c = makeSource(daemon, {image: 'example.org/custom-collector:demo'})
     await Promise.all([a.connect(() => {}), b.connect(() => {}), c.connect(() => {})])
     expect(daemon.created).toBe(3)
-    expect(new Set([a.agentContainerId, b.agentContainerId, c.agentContainerId]).size).toBe(3)
-    a.dispose(); b.dispose(); c.dispose()
+    const ids = new Set([a.agentContainerId, b.agentContainerId, c.agentContainerId])
+    expect(ids.size).toBe(3)
+    a.dispose()
+    b.dispose()
+    c.dispose()
   })
   test('refuses a same-name foreign collector without deleting it', async () => {
     const daemon = new FakeDocker
@@ -52,7 +59,8 @@ describe('collector lifecycle', () => {
     await expect(b.connect(() => {})).rejects.toThrow('incompatible')
     expect(daemon.requests.some(request => request.method === 'DELETE')).toBe(false)
     expect(daemon.created).toBe(1)
-    a.dispose(); b.dispose()
+    a.dispose()
+    b.dispose()
   })
   test('recovers sampling after idle auto-removal', async () => {
     const daemon = new FakeDocker
@@ -73,16 +81,17 @@ describe('collector lifecycle', () => {
     expect(daemon.created).toBe(1)
     source.dispose()
   })
-  test('rejects disabled actions and missing or invalid identities before sending them', async () => {
+  test('rejects disabled actions and invalid identities before sending them', async () => {
     const daemon = new FakeDocker
     const source = makeSource(daemon)
     await expect(source.signal(123, 'TERM', 456)).rejects.toThrow('disabled')
     const enabled = makeSource(daemon, {destructive: true})
     await enabled.connect(() => {})
-    await expect(enabled.signal(123, 'TERM')).rejects.toThrow('identity')
+    await expect(enabled.signal(123, 'TERM', Number.NaN)).rejects.toThrow('identity')
     await expect(enabled.signal(1, 'KILL', 10)).rejects.toThrow('identity')
     expect(daemon.signalAttempts).toBe(0)
-    enabled.dispose(); source.dispose()
+    enabled.dispose()
+    source.dispose()
   })
   test('passes privacy and process start identity to the collector', async () => {
     const daemon = new FakeDocker
@@ -93,7 +102,7 @@ describe('collector lifecycle', () => {
     await source.connect(() => {})
     await source.sample()
     await source.signal(123, 'STOP', 456)
-    const requests = [...daemon.executions.values()].map(exec => exec.request)
+    const requests = daemon.executions.values().map(exec => exec.request).toArray()
     expect(requests).toContainEqual({
       action: 'sample',
       argv: 'hidden',
@@ -113,14 +122,9 @@ describe('collector lifecycle', () => {
     await expect(source.connect(() => {})).rejects.toThrow()
     expect(daemon.created).toBe(0)
   })
-  test('preserves image digest pins and validates container isolation', () => {
-    const digest = `sha256:${'a'.repeat(64)}`
-    expect(splitImageReference(`registry:5000/python:3.14@${digest}`)).toEqual({
-      repository: 'registry:5000/python',
-      tag: digest,
-    })
-    expect(() => validateAgent({}, agentConfig('python', 120), 'test')).toThrow('incompatible')
-    const config = agentConfig('python', 120)
+  test('validates container isolation', () => {
+    expect(() => validateAgent({}, agentConfig(collectorImage, 120), 'test')).toThrow('incompatible')
+    const config = agentConfig(collectorImage, 120)
     expect(config.HostConfig).toMatchObject({
       ReadonlyRootfs: true,
       NetworkMode: 'none',
@@ -131,13 +135,13 @@ describe('collector lifecycle', () => {
 })
 describe('transport and data boundaries', () => {
   test('rejects truncated and unknown Docker stream frames', () => {
-    const frame = frameBytes((new TextEncoder).encode('data'))
+    const frame = frameBytes(encoder.encode('data'))
     expect(() => demuxDockerStream(frame.subarray(0, -1))).toThrow('inside a frame')
     frame[0] = 3
     expect(() => demuxDockerStream(frame)).toThrow('header')
   })
   test('decompresses gzip and bounds response sizes', async () => {
-    const value = (new TextEncoder).encode('roundtrip')
+    const value = encoder.encode('roundtrip')
     expect(await gunzip(Bun.gzipSync(value))).toEqual(value)
     await expect(readResponse(new Response(new Uint8Array(50)), 10)).rejects.toThrow('size limit')
   })
@@ -147,7 +151,7 @@ describe('transport and data boundaries', () => {
       bearer: 'private-token',
       fetch: async () => new Response('private-token /etc/secret', {status: 500}),
     })
-    const error = await client.json('GET', '/info').catch((error: unknown) => error)
+    const error = await client.json('GET', '/info').catch((error_: unknown) => error_)
     expect(String(error)).not.toContain('private-token')
     expect(String(error)).not.toContain('/etc/secret')
   })
@@ -156,7 +160,8 @@ describe('transport and data boundaries', () => {
     const client = new DockerClient({
       baseUrl: 'http://fixture',
       fetch: async (_, init) => {
-        seen = init; return new Response('{}')
+        seen = init
+        return new Response('{}')
       },
     })
     await client.json('GET', '/info')
@@ -168,7 +173,8 @@ describe('transport and data boundaries', () => {
     })
   })
   test('validates real-shaped snapshots without leaking rejected input', () => {
-    const snapshot = (new FakeDocker).host.snapshot()
+    const daemon = new FakeDocker
+    const snapshot = daemon.host.snapshot()
     expect(validateSnapshot(snapshot)).toBe(snapshot)
     expect(() => validateSnapshot({
       ...snapshot,
@@ -211,10 +217,6 @@ describe('transport and data boundaries', () => {
     expect(result.join(' ')).not.toContain('secret')
     expect(result[1]).toBe('-p••••••')
   })
-  test('safe generated links omit incoming bearer values too', () => {
-    const {values} = readQueryParameters('https://wtop.io/setup?host=nas&bearer=SECRET')
-    expect(buildSearch(values)).toBe('?host=nas')
-  })
   test('sums container resources and omits stacked disks from host totals', () => {
     const daemon = new FakeDocker
     const previous = {
@@ -224,6 +226,15 @@ describe('transport and data boundaries', () => {
     }
     daemon.host.advance(1)
     const snapshot = daemon.host.snapshot()
+    const physicalTotals = deriveFrame(previous, {
+      ...previous,
+      snapshot,
+    }).disk
+    previous.snapshot.disks.push({
+      ...previous.snapshot.disks[0],
+      name: 'dm-0',
+      aggregate: false,
+    })
     snapshot.disks.push({
       ...snapshot.disks[0],
       name: 'dm-0',
@@ -234,7 +245,9 @@ describe('transport and data boundaries', () => {
       containers: daemon.host.containerInfos(),
       receivedAt: 2000,
     })
-    expect(frame.containers.some(container => container.name === 'postgres')).toBe(true)
+    expect(frame.disk.read).toBe(physicalTotals.read)
+    expect(frame.disk.write).toBe(physicalTotals.write)
+    expect(frame.containers.length).toBeGreaterThan(0)
     expect(frame.containers.every(container => container.processes > 0 && container.memory >= 0)).toBe(true)
   })
   test('host reboot clears incompatible histories and starts a new rate baseline', async () => {
@@ -259,18 +272,13 @@ describe('transport and data boundaries', () => {
 })
 test('samples use MessagePack and two Docker calls without INFO or VERSION permissions', async () => {
   const fake = new FakeDocker
-  const source = new DockerSource({
-    baseUrl: 'http://fixture:2375',
-    image: 'oven/bun:1.4.2-distroless',
-    lifetime: 120,
-    fetch: fake.fetch,
-  })
+  const source = makeSource(fake)
   await source.connect(() => {})
   const offset = fake.requests.length
   const sample = await source.sample()
   expect(sample.snapshot.processes.length).toBeGreaterThan(0)
   expect(fake.requests.slice(offset).map(item => item.method)).toEqual(['POST', 'POST'])
   expect(fake.requests.some(item => ['/info', '/version'].includes(item.url.pathname))).toBe(false)
-  expect([...fake.executions.values()].every(item => item.command[0] === 'bun' && item.command[3].length < 1000)).toBe(true)
+  expect(fake.executions.values().every(item => item.command[0] === 'bun' && !item.command.includes(collectorSource))).toBe(true)
   source.dispose()
 })

@@ -35,7 +35,8 @@ describe('absolute sample cadence', () => {
       expect(delays.at(-1)).toBe(766)
       const sample = source.sample.bind(source)
       source.sample = async () => {
-        now = 4250; return sample()
+        now = 4250
+        return sample()
       }
       await monitor.tick(0)
       expect(delays.at(-1)).toBe(750)
@@ -46,7 +47,8 @@ describe('absolute sample cadence', () => {
       monitor.setSuspended(false)
       expect(delays.at(-1)).toBe(860)
     } finally {
-      monitor.stop(); clock.mockRestore()
+      monitor.stop()
+      clock.mockRestore()
     }
   })
 })

@@ -1,29 +1,31 @@
-import {existsSync, statSync} from 'node:fs'
-import {resolve, sep} from 'node:path'
+import {existsSync} from 'node:fs'
+import {join} from 'node:path'
 
 import puppeteer from 'puppeteer-core'
 
 export const createStaticServer = (folder = 'dist') => {
-  const root = resolve(folder)
-  if (!existsSync(resolve(root, 'index.html'))) {
+  const routes: Record<string, Response> = {}
+  const assets = new Bun.Glob('**/*')
+  for (const asset of assets.scanSync(folder)) {
+    const name = asset.replaceAll('\\', '/')
+    routes[`/${name}`] = new Response(Bun.file(join(folder, asset)))
+  }
+  if (!Object.hasOwn(routes, '/index.html')) {
     throw new Error('Build the app before running browser tests.')
   }
-  return Bun.serve({hostname: '127.0.0.1', port: 0, fetch(request) {
-    let path: string
-    try {
-      path = resolve(root, `.${decodeURIComponent(new URL(request.url).pathname)}`)
-    } catch {
-      return new Response(null, {status: 400})
-    }
-    if (path !== root && !path.startsWith(root + sep)) {
-      return new Response(null, {status: 403})
-    }
-    const asset = existsSync(path) && statSync(path).isFile() ? path : resolve(root, 'index.html')
-    return new Response(Bun.file(asset), {headers: {
-      'cache-control': 'no-store',
-      'referrer-policy': 'no-referrer',
-    }})
-  }})
+  const index = routes['/index.html']
+  return Bun.serve({
+    hostname: '127.0.0.1',
+    port: 0,
+    routes: {
+      ...routes,
+      '/': index.clone(),
+      '/home': index.clone(),
+      '/demo': index.clone(),
+      '/setup': index.clone(),
+    },
+    fetch: () => new Response(null, {status: 404}),
+  })
 }
 export const launchBrowser = () => {
   const candidates = [Bun.env.BROWSER_PATH, Bun.which('chrome'), Bun.which('chromium'), Bun.which('chromium-browser'), Bun.which('brave'), 'C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files/BraveSoftware/Brave-Browser/Application/brave.exe', '/usr/bin/google-chrome']
@@ -34,7 +36,8 @@ export const launchBrowser = () => {
   return puppeteer.launch({
     executablePath,
     headless: true,
-    args: ['--no-sandbox', '--disable-dev-shm-usage'],
+    // Pixel readbacks demote accelerated canvases to software rendering, which repaints identical frames with different antialiasing.
+    args: ['--no-sandbox', '--disable-dev-shm-usage', '--disable-accelerated-2d-canvas'],
     defaultViewport: {
       width: 1920,
       height: 960,

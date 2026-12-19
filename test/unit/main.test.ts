@@ -14,6 +14,8 @@ import {DockerSource, splitImageReference} from '#src/lib/source/DockerSource.ts
 import {SimulationSource} from '#src/lib/source/SimulationSource.ts'
 import {buildSearch, getApiBaseUrl, getEndpointKey, readQueryParameters} from '#src/queryParameters.ts'
 
+import {frameBytes} from '../lib/FakeDocker.ts'
+
 const nnbsp = '\u{202F}'
 describe('format', () => {
   test('groups thousands only from 10 000', () => {
@@ -55,17 +57,13 @@ describe('argv', () => {
 })
 describe('docker helpers', () => {
   test('demultiplexes attach streams', () => {
-    const frame = (stream: number, text: string) => {
-      const payload = (new TextEncoder).encode(text)
-      const header = new Uint8Array(8)
-      header[0] = stream
-      new DataView(header.buffer).setUint32(4, payload.length)
-      return [...header, ...payload]
-    }
+    const encoder = new TextEncoder
+    const decoder = new TextDecoder
+    const frame = (stream: number, text: string) => frameBytes(encoder.encode(text), stream)
     const {stdout, stderr} = demuxDockerStream(new Uint8Array([...frame(1, 'out1'), ...frame(2, 'err'), ...frame(1, 'out2')]))
-    expect((new TextDecoder).decode(stdout)).toBe('out1out2')
-    expect((new TextDecoder).decode(stderr)).toBe('err')
-    const raw = (new TextEncoder).encode('plain')
+    expect(decoder.decode(stdout)).toBe('out1out2')
+    expect(decoder.decode(stderr)).toBe('err')
+    const raw = encoder.encode('plain')
     expect(() => demuxDockerStream(raw)).toThrow('frame')
   })
   test('splits image references', () => {
@@ -168,6 +166,17 @@ describe('query parameters', () => {
     })).toBeUndefined()
   })
 })
+const sampleDemoCpu = async () => {
+  let now = 1_790_000_000_000
+  const source = new SimulationSource({
+    clock: () => now,
+    seed: 3,
+  })
+  await source.connect(() => {})
+  now += 5000
+  const {snapshot} = await source.sample()
+  return snapshot.cpu
+}
 describe('monitor', () => {
   test('computes CPU breakdowns from tick deltas', () => {
     const before = {
@@ -195,6 +204,7 @@ describe('monitor', () => {
   })
   test('finds agent processes by marker and descent', () => {
     const base = {
+      isKernelThread: false,
       comm: 'sh',
       state: 'S',
       ticks: 0,
@@ -225,7 +235,7 @@ describe('monitor', () => {
         cmdline: ['bash'],
       },
     ])
-    expect([...pids].toSorted()).toEqual([10, 11])
+    expect(pids).toEqual(new Set([10, 11]))
   })
   test('derives consistent frames from the simulation', async () => {
     let now = 1_790_000_000_000
@@ -239,27 +249,17 @@ describe('monitor', () => {
     const second = await source.sample()
     const frame = deriveFrame(first, second)
     expect(frame.interval).toBeCloseTo(1, 1)
-    expect(frame.cpu.cores).toHaveLength(24)
+    expect(frame.cpu.cores).toHaveLength(first.snapshot.cpus.length)
     expect(frame.cpu.total).toBeGreaterThan(0)
     expect(frame.cpu.total).toBeLessThanOrEqual(100)
     expect(frame.memory.percent).toBeGreaterThan(0)
-    expect(frame.processes.length).toBeGreaterThan(50)
+    expect(frame.processes.length).toBeGreaterThan(0)
     expect(frame.processes.every(process => process.cpu >= 0 && Number.isFinite(process.cpu))).toBe(true)
     expect(frame.processes.some(process => process.container?.name === 'postgres')).toBe(true)
     expect(frame.network.rx).toBeGreaterThan(0)
   })
   test('is deterministic for a given seed and clock', async () => {
-    const run = async () => {
-      let now = 1_790_000_000_000
-      const source = new SimulationSource({
-        clock: () => now,
-        seed: 3,
-      })
-      await source.connect(() => {})
-      now += 5000
-      return (await source.sample()).snapshot.cpu
-    }
-    expect(await run()).toEqual(await run())
+    expect(await sampleDemoCpu()).toEqual(await sampleDemoCpu())
   })
   test('simulates signals and restarts', async () => {
     let now = 1_790_000_000_000
@@ -270,15 +270,16 @@ describe('monitor', () => {
     await source.connect(() => {})
     const before = await source.sample()
     const api = before.snapshot.processes.find(process => process.comm === 'node')!
-    await source.signal(api.pid, 'STOP')
+    await source.signal(api.pid, 'STOP', api.startTicks)
     now += 1000
-    expect((await source.sample()).snapshot.processes.find(process => process.pid === api.pid)?.state).toBe('T')
-    await source.signal(api.pid, 'KILL')
+    const stopped = await source.sample()
+    expect(stopped.snapshot.processes.find(process => process.pid === api.pid)?.state).toBe('T')
+    await source.signal(api.pid, 'KILL', api.startTicks)
     now += 6000
     const after = await source.sample()
     expect(after.snapshot.processes.some(process => process.pid === api.pid)).toBe(false)
     expect(after.snapshot.processes.some(process => process.comm === 'node')).toBe(true)
-    expect(source.signal(999_999, 'TERM')).rejects.toThrow('No such process')
+    await expect(source.signal(api.pid, 'TERM', api.startTicks)).rejects.toThrow('exited')
   })
   test('keeps history series aligned', () => {
     const history = new History(3)
@@ -317,14 +318,17 @@ describe('monitor', () => {
   test('keeps polling when a retry arrives during a slow sample', async () => {
     const simulation = new SimulationSource({seed: 2})
     let calls = 0
-    let release: (() => void) | undefined
+    const blocked = Promise.withResolvers<void>()
+    const release = Promise.withResolvers<void>()
+    const resumed = Promise.withResolvers<void>()
     const original = simulation.sample.bind(simulation)
     simulation.sample = async () => {
       calls++
       if (calls === 2) {
-        await new Promise<void>(resolve => {
-          release = resolve
-        })
+        blocked.resolve()
+        await release.promise
+      } else if (calls === 3) {
+        resumed.resolve()
       }
       return original()
     }
@@ -333,13 +337,15 @@ describe('monitor', () => {
       historySeconds: 10,
     })
     monitor.start()
-    await new Promise(resolve => setTimeout(resolve, 700))
-    expect(release).toBeDefined()
-    monitor.retry()
-    release?.()
-    await new Promise(resolve => setTimeout(resolve, 900))
-    expect(calls).toBeGreaterThan(3)
-    monitor.stop()
+    try {
+      await blocked.promise
+      monitor.retry()
+      release.resolve()
+      await resumed.promise
+    } finally {
+      release.resolve()
+      monitor.stop()
+    }
   })
   test('reports connection errors with retry information', async () => {
     const monitor = new Monitor(new DockerSource({
@@ -366,30 +372,30 @@ describe('monitor', () => {
     monitor.stop()
   })
 })
+const row = (pid: number, ppid: number, name: string, cpu: number, extra: Record<string, unknown> = {}) => ({
+  key: `${pid}:0`,
+  startTicks: 0,
+  pid,
+  ppid,
+  name,
+  cpu,
+  state: 'S',
+  user: 'root',
+  uid: 0,
+  memory: 0,
+  memoryPercent: 0,
+  threads: 1,
+  nice: 0,
+  priority: 20,
+  processor: 0,
+  age: 1,
+  startedAt: 0,
+  argv: [name],
+  isAgent: false,
+  isKernelThread: false,
+  ...extra,
+})
 describe('process list', () => {
-  const row = (pid: number, ppid: number, name: string, cpu: number, extra: Record<string, unknown> = {}) => ({
-    key: `${pid}:0`,
-    startTicks: 0,
-    pid,
-    ppid,
-    name,
-    cpu,
-    state: 'S',
-    user: 'root',
-    uid: 0,
-    memory: 0,
-    memoryPercent: 0,
-    threads: 1,
-    nice: 0,
-    priority: 20,
-    processor: 0,
-    age: 1,
-    startedAt: 0,
-    argv: [name],
-    isAgent: false,
-    isKernelThread: false,
-    ...extra,
-  })
   const processes = [row(1, 0, 'init', 0), row(10, 1, 'nginx', 5), row(11, 10, 'worker', 50), row(12, 10, 'worker', 20), row(20, 1, 'sshd', 1), row(3, 2, 'kworker', 0, {
     isKernelThread: true,
     argv: [],

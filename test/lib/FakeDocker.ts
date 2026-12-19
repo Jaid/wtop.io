@@ -1,13 +1,18 @@
 import type {FetchFunction} from '#src/lib/docker/DockerClient.ts'
+import type {CollectorRequest} from '#src/lib/procfs/script.ts'
+import type {agentConfig} from '#src/lib/source/DockerSource.ts'
 
 import {pack} from 'msgpackr/pack'
 
+import {presentArgv} from '#src/lib/argv.ts'
+import {collectorProtocol} from '#src/lib/procfs/protocol.ts'
 import {SimulatedHost} from '#src/lib/source/simulation/SimulatedHost.ts'
 
 export const frameBytes = (payload: Uint8Array, stream = 1) => {
   const bytes = new Uint8Array(8 + payload.length)
   bytes[0] = stream
-  new DataView(bytes.buffer).setUint32(4, payload.length)
+  const header = new DataView(bytes.buffer)
+  header.setUint32(4, payload.length)
   bytes.set(payload, 8)
   return bytes
 }
@@ -15,9 +20,11 @@ const json = (value: unknown, status = 200) => Response.json(value, {
   status,
   headers: {'content-type': 'application/json'},
 })
+type CreateContainer = ReturnType<typeof agentConfig>
+type ExecRequest = Exclude<CollectorRequest, {action: 'watch'}>
 type StoredContainer = {
-  Config: Record<string, any>
-  HostConfig: Record<string, any>
+  Config: Omit<CreateContainer, 'HostConfig'>
+  HostConfig: CreateContainer['HostConfig']
   Id: string
   Name: string
   State: {
@@ -27,13 +34,12 @@ type StoredContainer = {
   }
 }
 
-/** Synthetic Docker transport. No host information, credentials or real processes. */
 export class FakeDocker {
   readonly containers = new Map<string, StoredContainer>
   created = 0
   readonly executions = new Map<string, {
     command: Array<string>
-    request: Record<string, any>
+    request: ExecRequest
   }>
   expireNextSample = false
   failSignals = false
@@ -41,53 +47,35 @@ export class FakeDocker {
     init.signal?.throwIfAborted()
     const url = new URL(input)
     const method = init.method ?? 'GET'
-    const body = typeof init.body === 'string' && init.body.trim() ? JSON.parse(init.body) : undefined
     this.requests.push({
       url,
       method,
-      body,
       headers: new Headers(init.headers),
     })
+    const body = typeof init.body === 'string' ? init.body : ''
     const path = url.pathname.replace(/^\/docker/, '')
-    if (path === '/info') {
-      return json({
-        Name: 'fixture-host',
-        NCPU: 24,
-        MemTotal: 32e9,
-        OSType: 'linux',
-        OperatingSystem: 'Fixture Linux',
-        ServerVersion: '29.8.0',
-      })
-    }
-    if (path === '/version') {
-      return json({
-        Version: '29.8.0',
-        ApiVersion: '1.56',
-        Os: 'linux',
-      })
-    }
     if (path.startsWith('/images/')) {
       return json({Id: `sha256:${'a'.repeat(64)}`})
     }
     if (path === '/containers/json') {
-      const filters = JSON.parse(url.searchParams.get('filters') ?? '{}')
+      const filters = JSON.parse(url.searchParams.get('filters') ?? '{}') as {name?: Array<string>}
       const matching = filters.name?.[0]?.slice(2, -1)
-      return json([...this.containers.values()].filter(item => !matching || item.Name === `/${matching}`).map(item => ({
+      return json(this.containers.values().filter(item => !matching || item.Name === `/${matching}`).map(item => ({
         Id: item.Id,
         Names: [item.Name],
         State: item.State.Status,
         Status: 'Up',
         Labels: item.Config.Labels,
         Image: item.Config.Image,
-      })))
+      })).toArray())
     }
     if (path === '/containers/create') {
       const name = `/${url.searchParams.get('name')}`
-      if ([...this.containers.values()].some(item => item.Name === name)) {
+      if (this.containers.values().some(item => item.Name === name)) {
         return json({}, 409)
       }
       const Id = this.nextId()
-      const {HostConfig, ...Config} = body
+      const {HostConfig, ...Config} = JSON.parse(body) as CreateContainer
       this.containers.set(Id, {
         Id,
         Name: name,
@@ -121,7 +109,8 @@ export class FakeDocker {
         }
         return new Response(null, {status})
       }
-      const request = JSON.parse(body.Cmd.at(-1))
+      const {Cmd: command} = JSON.parse(body) as {Cmd: Array<string>}
+      const request = JSON.parse(command.at(-1)!) as ExecRequest
       if (request.action === 'sample' && this.expireNextSample) {
         this.expireNextSample = false
         this.containers.delete(container.Id)
@@ -135,7 +124,7 @@ export class FakeDocker {
       }
       const Id = this.nextId()
       this.executions.set(Id, {
-        command: body.Cmd,
+        command,
         request,
       })
       return json({Id}, 201)
@@ -153,11 +142,18 @@ export class FakeDocker {
         })
       }
       this.host.advance(1)
-      const output = exec.request.action === 'sample' ? {
+      const request = exec.request
+      const snapshot = this.host.snapshot()
+      if (request.action === 'sample') {
+        for (const process of snapshot.processes) {
+          process.cmdline = presentArgv(process.cmdline, request.argv) ?? []
+        }
+      }
+      const output = request.action === 'sample' ? {
         ok: true,
-        protocol: 3,
+        protocol: collectorProtocol,
         snapshot: {
-          ...this.host.snapshot(),
+          ...snapshot,
           hostname: 'fixture-host',
         },
       } : {ok: true}
@@ -170,7 +166,6 @@ export class FakeDocker {
     now: 1_790_000_000_000,
   })
   readonly requests: Array<{
-    body: any
     headers: Headers
     method: string
     url: URL

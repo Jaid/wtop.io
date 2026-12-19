@@ -17,7 +17,7 @@ const frame = deriveFrame(undefined, sample)
 const base = frame.processes.find(row => !row.isKernelThread)!
 describe('immutable chart snapshots', () => {
   test('stable until a new sample, then new series and process arrays', () => {
-    const history = new History(3)
+    const history = new History(2)
     history.pushFrame({
       ...frame,
       receivedAt: 1,
@@ -41,7 +41,6 @@ describe('immutable chart snapshots', () => {
       ...frame,
       receivedAt: 3,
     })
-    history.resize(2)
     expect(first.times).toEqual([1])
     expect(history.getSnapshot().times).toEqual([2, 3])
   })
