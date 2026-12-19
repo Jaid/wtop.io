@@ -42,7 +42,8 @@ export const hostPath = (root: string, path: string) => {
       continue
     }
     if (part === '..') {
-      resolved.pop(); continue
+      resolved.pop()
+      continue
     }
     const candidate = `${root}/${[...resolved, part].join('/')}`
     let link = false
@@ -133,13 +134,15 @@ export const collectProcesses = (mode: ArgvMode, pageSize: number, proc = '/proc
         }
       }
       const cgroup = readText(`${base}/cgroup`)
-      row.containerId = [...cgroup.matchAll(/(?:^|[\-/:])([0-9a-f]{64})(?:\.scope|[\n/]|$)/g)].at(-1)?.[1]
-      row.unit = [...cgroup.matchAll(/([^\n/]+\.(?:scope|service))/g)].at(-1)?.[1]
+      row.containerId = cgroup.matchAll(/(?:^|[\-/:])([0-9a-f]{64})(?:\.scope|[\n/]|$)/g).toArray().at(-1)?.[1]
+      row.unit = cgroup.matchAll(/([^\n/]+\.(?:scope|service))/g).toArray().at(-1)?.[1]
       if (parseProcessStat(readText(`${base}/stat`, true), pageSize).startTicks !== row.startTicks) {
         continue
       }
       result.push(row)
-    } catch { /* Processes may exit or become inaccessible during the scan. */ }
+    } catch {
+      // Processes may exit or become inaccessible during the scan.
+    }
   }
   return result
 }
@@ -159,7 +162,7 @@ const collectCpu = () => {
       running = Number(fields[1])
     }
   }
-  const indices = [...counters.keys()].filter(key => key !== 'cpu').map(key => Number(key.slice(3)))
+  const indices = counters.keys().filter(key => key !== 'cpu').map(key => Number(key.slice(3)))
   const cpus = Array.from({length: Math.max(0, ...indices) + 1}, (_, index) => counters.get(`cpu${index}`) ?? Object.fromEntries(cpuKeys.map(key => [key, 0])) as CpuTimes)
   return {
     cpu: counters.get('cpu')!,
@@ -185,10 +188,10 @@ const collectMemory = () => {
   const result = Object.fromEntries(Object.values(memoryKeys).map(key => [key, 0])) as RawSnapshot['memory']
   for (const line of lines(readText('/proc/meminfo', true))) {
     const [key, value] = line.split(':')
-    const property = memoryKeys[key as keyof typeof memoryKeys]
-    if (property) {
-      result[property] = Number(value.trim().split(/\s+/)[0]) * 1024
+    if (!Object.hasOwn(memoryKeys, key)) {
+      continue
     }
+    result[memoryKeys[key as keyof typeof memoryKeys]] = Number(value.trim().split(/\s+/)[0]) * 1024
   }
   return result
 }
@@ -198,7 +201,7 @@ const collectNetwork = (): RawSnapshot['interfaces'] => lines(readText('/proc/1/
     return []
   }
   const fields = line.slice(colon + 1).trim().split(/\s+/).map(Number)
-  return fields.length < 16 ? [] : [{
+  return fields.length < 16 ? [] : {
     name: line.slice(0, colon).trim(),
     rxBytes: fields[0],
     rxPackets: fields[1],
@@ -206,7 +209,7 @@ const collectNetwork = (): RawSnapshot['interfaces'] => lines(readText('/proc/1/
     txBytes: fields[8],
     txPackets: fields[9],
     txErrors: fields[10],
-  }]
+  }
 })
 const collectDisks = (): RawSnapshot['disks'] => lines(readText('/proc/diskstats')).flatMap(line => {
   const fields = line.trim().split(/\s+/)
@@ -214,7 +217,7 @@ const collectDisks = (): RawSnapshot['disks'] => lines(readText('/proc/diskstats
   if (fields.length < 14 || /^(?:loop|ram|zram)\d+$/.test(name) || existsSync(`/sys/class/block/${name}/partition`)) {
     return []
   }
-  return [{
+  return {
     name,
     reads: Number(fields[3]),
     readSectors: Number(fields[5]),
@@ -222,23 +225,23 @@ const collectDisks = (): RawSnapshot['disks'] => lines(readText('/proc/diskstats
     writeSectors: Number(fields[9]),
     ioMilliseconds: Number(fields[12]),
     aggregate: names(`/sys/class/block/${name}/slaves`).length === 0,
-  }]
+  }
 })
 
-export const unescapeMount = (value: string) => value.replaceAll(/\\([0-7]{3})/g, (_, octal: string) => String.fromCharCode(Number.parseInt(octal, 8)))
+export const unescapeMount = (value: string) => value.replaceAll(/\\([0-7]{3})/g, (_, octal: string) => String.fromCodePoint(Number.parseInt(octal, 8)))
 const localFilesystems = new Set(['ext2', 'ext3', 'ext4', 'xfs', 'btrfs', 'zfs', 'bcachefs', 'vfat', 'exfat', 'ntfs3', 'f2fs', 'erofs'])
 export const filesystemEntries = (text: string, root = '/proc/1/root') => {
   const candidates = lines(text).flatMap(line => {
-    const [left, right] = line.split(' - ')
+    const [left, right = ''] = line.split(' - ')
     const fields = left.split(' ')
-    const fs = right?.split(' ')
-    return fields.length < 6 || !fs || !localFilesystems.has(fs[0]) ? [] : [{
+    const fs = right.split(' ')
+    return fields.length < 6 || fs.length < 2 || !localFilesystems.has(fs[0]) ? [] : {
       mount: unescapeMount(fields[4]),
       device: unescapeMount(fs[1]),
       type: fs[0],
       identity: fields[2],
-    }]
-  }).sort((a, b) => a.mount.length - b.mount.length || a.mount.localeCompare(b.mount))
+    }
+  }).toSorted((a, b) => a.mount.length - b.mount.length || a.mount.localeCompare(b.mount))
   const seen = new Set<string>
   return candidates.flatMap(({identity, ...entry}) => {
     if (seen.has(identity)) {
@@ -246,10 +249,10 @@ export const filesystemEntries = (text: string, root = '/proc/1/root') => {
     }
     seen.add(identity)
     try {
-      return [{
+      return {
         ...entry,
         path: hostPath(root, entry.mount),
-      }]
+      }
     } catch {
       return []
     }
@@ -270,7 +273,8 @@ const collectFilesystems = async (): Promise<Array<FilesystemUsage>> => {
   })
   const timer = setTimeout(() => child.kill(), 2000)
   try {
-    const text = await new Response(child.stdout).text()
+    const response = new Response(child.stdout)
+    const text = await response.text()
     if (await child.exited !== 0) {
       return []
     }
@@ -286,10 +290,10 @@ export const collectHardware = (sysroot = '/sys') => {
   const sensors: RawSnapshot['sensors'] = []
   const fans: NonNullable<RawSnapshot['fans']> = []
   const gpus: RawSnapshot['gpus'] = []
-  for (const id of names(`${sysroot}/class/hwmon`).sort()) {
+  for (const id of names(`${sysroot}/class/hwmon`).toSorted()) {
     const base = `${sysroot}/class/hwmon/${id}`
     const chip = readText(`${base}/name`).trim() || id
-    for (const file of names(base).sort()) {
+    for (const file of names(base).toSorted()) {
       if (/^temp\d+_input$/.test(file)) {
         const celsius = optionalNumber(`${base}/${file}`, 1000)
         if (celsius !== undefined && celsius > -40 && celsius < 200) {
@@ -313,7 +317,7 @@ export const collectHardware = (sysroot = '/sys') => {
     }
   }
   const seen = new Set<string>
-  for (const card of names(`${sysroot}/class/drm`).filter(name => /^card\d+$/.test(name)).sort()) {
+  for (const card of names(`${sysroot}/class/drm`).filter(name => /^card\d+$/.test(name)).toSorted()) {
     let device: string
     try {
       device = realpathSync(`${sysroot}/class/drm/${card}/device`)
@@ -356,7 +360,8 @@ const collectPressure = (): RawSnapshot['pressure'] => {
       }
       result[resource] ??= {}
       result[resource][kind] = Object.fromEntries(parts.map(part => {
-        const [key, value] = part.split('='); return [key, Number(value)]
+        const [key, value] = part.split('=')
+        return [key, Number(value)]
       })) as {
         avg10: number
         avg60: number
@@ -399,7 +404,7 @@ export class Sampler {
       }
     }
     if (!cpuFrequencies.length) {
-      for (const core of names('/sys/devices/system/cpu').filter(name => /^cpu\d+$/.test(name)).sort((a, b) => Number(a.slice(3)) - Number(b.slice(3)))) {
+      for (const core of names('/sys/devices/system/cpu').filter(name => /^cpu\d+$/.test(name)).toSorted((a, b) => Number(a.slice(3)) - Number(b.slice(3)))) {
         const value = optionalNumber(`/sys/devices/system/cpu/${core}/cpufreq/scaling_cur_freq`, 1000)
         if (value !== undefined) {
           cpuFrequencies.push(value)
@@ -465,7 +470,7 @@ export const signalProcess = (request: {
   startTicks?: unknown
 }, protectCgroup = true) => {
   const {pid, startTicks, signal} = request
-  if (!Number.isSafeInteger(pid) || Number(pid) <= 1 || Number(pid) > 2_147_483_647 || !Number.isSafeInteger(startTicks) || Number(startTicks) < 0 || typeof signal !== 'string' || !Object.hasOwn(signalNumbers, signal)) {
+  if (typeof pid !== 'number' || !Number.isSafeInteger(pid) || pid <= 1 || pid > 2_147_483_647 || typeof startTicks !== 'number' || !Number.isSafeInteger(startTicks) || startTicks < 0 || typeof signal !== 'string' || !Object.hasOwn(signalNumbers, signal)) {
     return {
       ok: false,
       error: 'INVALID_ARGUMENT',
@@ -479,7 +484,7 @@ export const signalProcess = (request: {
   }
   let handle: ReturnType<typeof processHandle> | undefined
   try {
-    handle = processHandle(Number(pid))
+    handle = processHandle(pid)
     const current = parseProcessStat(readText(`/proc/${pid}/stat`, true), 1)
     if (current.startTicks !== startTicks) {
       return {

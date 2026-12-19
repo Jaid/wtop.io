@@ -2,10 +2,11 @@ import {chmodSync, rmSync} from 'node:fs'
 
 import {Packr} from 'msgpackr/pack'
 
+import {argvModes} from '#src/lib/argv.ts'
+
+import {collectorProtocol, collectorSocket} from '../protocol.ts'
 import {Sampler, signalProcess} from './sample.ts'
 
-const protocol = 3
-const socket = '/tmp/wtop.sock'
 const packr = new Packr({
   useRecords: false,
   variableMapSize: true,
@@ -18,13 +19,13 @@ if (configuration.action !== 'watch' || !Number.isSafeInteger(configuration.life
   throw new Error('Invalid collector configuration')
 }
 process.umask(0o077)
-rmSync(socket, {force: true})
+rmSync(collectorSocket, {force: true})
 const sampler = new Sampler
 let lastRequest = performance.now()
 const lifetime = configuration.lifetime! * 1000
 let activeRequests = 0
 const server = Bun.serve({
-  unix: socket,
+  unix: collectorSocket,
   maxRequestBodySize: 4096,
   async fetch(request) {
     if (request.method !== 'POST') {
@@ -32,24 +33,29 @@ const server = Bun.serve({
     }
     let response: unknown
     try {
-      const value = await request.json() as Record<string, unknown>
-      if (!value || !['sample', 'signal'].includes(String(value.action))) {
-        throw new Error('INVALID_ARGUMENT')
-      }
-      const argv = value.argv ?? 'full'
-      if (value.action === 'sample' && !['censored', 'full', 'hidden'].includes(String(argv))) {
+      const value = await request.json() as Record<string, unknown> | null
+      if (value?.action !== 'sample' && value?.action !== 'signal') {
         throw new Error('INVALID_ARGUMENT')
       }
       lastRequest = performance.now()
       activeRequests++
       try {
-        const started = performance.now()
-        response = value.action === 'sample' ? {
-          ok: true,
-          protocol,
-          snapshot: await sampler.sample(argv as 'censored' | 'full' | 'hidden'),
-          collectionMs: performance.now() - started,
-        } : signalProcess(value)
+        if (value.action === 'sample') {
+          const argv = argvModes.find(mode => mode === value.argv)
+          if (!argv) {
+            throw new Error('INVALID_ARGUMENT')
+          }
+          const started = performance.now()
+          const snapshot = await sampler.sample(argv)
+          response = {
+            ok: true,
+            protocol: collectorProtocol,
+            snapshot,
+            collectionMs: performance.now() - started,
+          }
+        } else {
+          response = signalProcess(value)
+        }
       } finally {
         activeRequests--
         // A slow but active sample should not race the idle watchdog.
@@ -61,21 +67,20 @@ const server = Bun.serve({
         error: Error.isError(error) && error.message === 'INVALID_ARGUMENT' ? 'INVALID_ARGUMENT' : 'COLLECTOR_FAILED',
       }
     }
-    // The full, completed envelope is produced before writing any response bytes.
     // Gzip is an explicit wire layer, not HTTP Content-Encoding (Bun would decode it).
     return new Response(Bun.gzipSync(new Uint8Array(packr.pack(response)), {level: 1}), {headers: {'content-type': 'application/vnd.wtop.msgpack+gzip'}})
   },
 })
-chmodSync(socket, 0o600)
-const stop = () => {
-  clearInterval(watchdog)
-  server.stop(true)
-  rmSync(socket, {force: true})
-}
+chmodSync(collectorSocket, 0o600)
 const watchdog = setInterval(() => {
   if (activeRequests === 0 && performance.now() - lastRequest >= lifetime) {
     stop()
   }
 }, 250)
+function stop() {
+  clearInterval(watchdog)
+  server.stop(true).catch(reportError)
+  rmSync(collectorSocket, {force: true})
+}
 process.on('SIGTERM', stop)
 process.on('SIGINT', stop)

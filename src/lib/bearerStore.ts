@@ -7,12 +7,12 @@ type Store = Record<string, string>
 const listeners = new Set<() => void>
 const read = (): Store => {
   try {
-    const raw = globalThis.localStorage?.getItem(storageKey)
+    const raw = localStorage.getItem(storageKey)
     if (!raw) {
       return {}
     }
     const parsed = JSON.parse(raw) as unknown
-    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? Object.fromEntries(Object.entries(parsed).filter((entry): entry is [string, string] => typeof entry[1] === 'string' && /^[\x21-\x7E]+$/.test(entry[1]))) : {}
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? Object.fromEntries(Object.entries(parsed).filter((entry): entry is [string, string] => typeof entry[1] === 'string' && /^[\u{21}-\u{7E}]+$/u.test(entry[1]))) : {}
   } catch {
     return {}
   }
@@ -20,13 +20,10 @@ const read = (): Store => {
 let snapshot = read()
 const write = (store: Store) => {
   try {
-    if (!globalThis.localStorage) {
-      throw new Error
-    }
     if (Object.keys(store).length === 0) {
-      globalThis.localStorage?.removeItem(storageKey)
+      localStorage.removeItem(storageKey)
     } else {
-      globalThis.localStorage?.setItem(storageKey, JSON.stringify(store))
+      localStorage.setItem(storageKey, JSON.stringify(store))
     }
   } catch {
     throw new Error('The browser could not save the token. Check storage permissions or available space.')
@@ -47,11 +44,6 @@ if (typeof window !== 'undefined') {
   })
 }
 
-/**
- * Bearer tokens saved in local storage, keyed by Docker endpoint, so they never have to appear in shared URLs.
- */
-export const getStoredBearer = (endpoint: string | undefined) => (endpoint ? snapshot[endpoint] : undefined)
-
 export const saveBearer = (endpoint: string, token: string) => {
   const store = {...snapshot}
   if (token) {
@@ -69,4 +61,4 @@ const subscribe = (listener: () => void) => {
   }
 }
 
-export const useStoredBearers = () => useSyncExternalStore(subscribe, () => snapshot, () => snapshot)
+export const useStoredBearer = (endpoint?: string) => useSyncExternalStore(subscribe, () => (endpoint ? snapshot[endpoint] : undefined))

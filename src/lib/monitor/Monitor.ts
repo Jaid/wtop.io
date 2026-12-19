@@ -36,7 +36,6 @@ export type MonitorState = {
   /** milliseconds the last sample took, a rough latency indicator */
   sampleDuration?: number
   status: MonitorStatus
-  version: number
 }
 
 export type MonitorEvent = {
@@ -77,9 +76,8 @@ export class Monitor {
   generation = 0
   getState = () => this.state
   history: History
-  readonly historySeconds: number
   inFlight = false
-  interval: number
+  readonly interval: number
   readonly listeners = new Set<() => void>
   previous?: Sample
   /** a tick was requested while another one was in flight */
@@ -92,7 +90,6 @@ export class Monitor {
     paused: false,
     failures: 0,
     sampleCount: 0,
-    version: 0,
   }
   subscribe = (listener: () => void) => {
     this.listeners.add(listener)
@@ -105,7 +102,6 @@ export class Monitor {
   constructor(source: DataSource, options: MonitorOptions) {
     this.source = source
     this.interval = Math.max(100, options.interval)
-    this.historySeconds = options.historySeconds
     this.history = new History(Math.ceil(options.historySeconds * 1000 / this.interval) + 2)
   }
   async connect(generation: number) {
@@ -150,7 +146,9 @@ export class Monitor {
         failures,
         retryAt: Date.now() + delay,
       })
-      this.schedule(delay, () => void this.connect(generation))
+      this.schedule(delay, () => {
+        this.connect(generation).catch(reportError)
+      })
     }
   }
   emit(event: MonitorEvent) {
@@ -210,9 +208,9 @@ export class Monitor {
     clearTimeout(this.timer)
     if (this.state.info) {
       this.setState({retryAt: undefined})
-      void this.tick(generation)
+      this.tick(generation).catch(reportError)
     } else {
-      void this.connect(generation)
+      this.connect(generation).catch(reportError)
     }
   }
   schedule(delay: number, run: () => void) {
@@ -221,14 +219,9 @@ export class Monitor {
   }
   scheduleNext(generation = this.generation, earliest = Date.now()) {
     const at = nextSampleTime(earliest, this.interval)
-    this.schedule(at - Date.now(), () => void this.tick(generation))
-  }
-  setInterval(interval: number) {
-    this.interval = Math.max(100, interval)
-    this.history.resize(Math.ceil(this.historySeconds * 1000 / this.interval) + 2)
-    if (this.running && this.state.info && !this.inFlight && !this.suspended && !this.state.paused) {
-      this.scheduleNext()
-    }
+    this.schedule(at - Date.now(), () => {
+      this.tick(generation).catch(reportError)
+    })
   }
   setPaused(paused: boolean) {
     this.setState({paused})
@@ -243,7 +236,6 @@ export class Monitor {
     this.state = {
       ...this.state,
       ...patch,
-      version: this.state.version + 1,
     }
     for (const listener of this.listeners) {
       listener()
@@ -279,7 +271,6 @@ export class Monitor {
       })
       throw error
     }
-    // show the effect right away instead of waiting for the next regular sample
     if (this.running) {
       if (this.inFlight) {
         this.queued = true
@@ -294,7 +285,7 @@ export class Monitor {
     }
     this.running = true
     this.generation++
-    void this.connect(this.generation)
+    this.connect(this.generation).catch(reportError)
   }
   stop() {
     this.running = false
@@ -316,7 +307,6 @@ export class Monitor {
     this.inFlight = true
     const started = performance.now()
     let retryDelay: number | undefined
-    let rescheduled = false
     try {
       const sample = await this.source.sample()
       if (generation !== this.generation) {
@@ -358,15 +348,18 @@ export class Monitor {
       }
     } finally {
       this.inFlight = false
-      // a retry or signal asked for a sample while this one was running, possibly in a newer generation
-      if (this.queued && this.running) {
-        this.queued = false
-        rescheduled = true
-        this.scheduleNext()
-      }
+      this.afterSample(generation, retryDelay ?? 0)
     }
-    if (!rescheduled && generation === this.generation && this.running) {
-      this.scheduleNext(generation, Date.now() + (retryDelay ?? 0))
+  }
+  private afterSample(generation: number, retryDelay: number) {
+    if (!this.running) {
+      return
+    }
+    if (this.queued) {
+      this.queued = false
+      this.scheduleNext()
+    } else if (generation === this.generation) {
+      this.scheduleNext(generation, Date.now() + retryDelay)
     }
   }
 }

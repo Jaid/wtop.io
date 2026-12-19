@@ -3,7 +3,6 @@ export type FilterButton = {
   label: string
 }
 
-/** The first colon separates the label; the rest is an ordinary filter expression. */
 export const parseFilterButton = (value: string): FilterButton => {
   const colon = value.indexOf(':')
   const label = value.slice(0, colon).trim()
@@ -18,8 +17,8 @@ export const parseFilterButton = (value: string): FilterButton => {
 }
 
 export const normalizeFilterButtons = (value: unknown): Array<string> => {
-  const entries = Array.isArray(value) ? value : [value]
-  if (entries.length > 32 || entries.some(entry => typeof entry !== 'string')) {
+  const entries: Array<unknown> = Array.isArray(value) ? value : [value]
+  if (entries.length > 32 || !entries.every(entry => typeof entry === 'string')) {
     throw new TypeError('Supply at most 32 filter buttons as strings.')
   }
   return entries.filter(entry => entry.trim()).map(entry => {
@@ -28,7 +27,6 @@ export const normalizeFilterButtons = (value: unknown): Array<string> => {
   })
 }
 
-/** Toggle a complete expression without overwriting text typed into the filter. */
 export const isFilterActive = (current: string, expression: string) => {
   const tokens = new Set(current.trim().toLowerCase().split(/\s+/))
   return expression.trim().toLowerCase().split(/\s+/).every(token => tokens.has(token))

@@ -1,14 +1,15 @@
 import type {Signal} from '#src/lib/procfs/script.ts'
 import type {CpuTimes, DiskCounters, FilesystemUsage, NetworkInterfaceCounters, RawProcess, RawSnapshot} from '#src/lib/procfs/types.ts'
 import type {ContainerInfo} from '../base/DataSource.ts'
+import type {ContainerKey} from './containers.ts'
 
 import {emptyCpuTimes} from '#src/lib/procfs/types.ts'
 
+import {containerDefinitions, containerKeys} from './containers.ts'
 import {Random} from './random.ts'
+import {gigabyte, megabyte} from './units.ts'
 
 const clockTicks = 100
-const gigabyte = 1_000_000_000
-const megabyte = 1_000_000
 
 export type SimulatedHostOptions = {
   /** wall clock in ms since epoch, used for the day/night curve */
@@ -16,16 +17,7 @@ export type SimulatedHostOptions = {
   seed?: number
 }
 
-type Burst = {
-  chance: number
-  cpu: number
-  duration: [number, number]
-  gpu?: number
-  read?: number
-  write?: number
-}
-
-type Profile = {
+export type Profile = {
   burst?: Burst
   /** mean number of cores used */
   cpu: number
@@ -38,7 +30,7 @@ type Profile = {
   write?: number
 }
 
-type SimProcess = {
+export type SimProcess = {
   burstLeft: number
   burstStrength: number
   cmdline: Array<string>
@@ -63,6 +55,15 @@ type SimProcess = {
   ticks: number
   uid: number
   writeBytes: number
+}
+
+type Burst = {
+  chance: number
+  cpu: number
+  duration: [number, number]
+  gpu?: number
+  read?: number
+  write?: number
 }
 
 type SpawnOptions = {
@@ -109,20 +110,6 @@ const kernelThreadNames = (cores: number) => {
     names.push(`ksoftirqd/${core}`, `migration/${core}`, `kworker/${core}:1-events`, `cpuhp/${core}`)
   }
   return names
-}
-
-type ContainerStartContext = {
-  age: number
-  container: ContainerKey
-  host: SimulatedHost
-  parent: number
-  restart: () => void
-}
-
-type ContainerDefinition = {
-  image: string
-  name: string
-  start: (context: ContainerStartContext) => void
 }
 
 /**
@@ -604,7 +591,7 @@ export class SimulatedHost {
     }
   }
   containerInfos() {
-    return new Map<string, ContainerInfo>([...this.containers.values()].map(container => [container.id, {
+    return new Map<string, ContainerInfo>(this.containers.values().map(container => [container.id, {
       id: container.id,
       name: container.name,
       image: container.image,
@@ -624,8 +611,10 @@ export class SimulatedHost {
     if (!process) {
       return
     }
-    for (const child of [...this.processes.values()].filter(candidate => candidate.ppid === pid)) {
-      this.removeTree(child.pid)
+    for (const child of this.processes.values()) {
+      if (child.ppid === pid) {
+        this.removeTree(child.pid)
+      }
     }
     this.processes.delete(pid)
   }
@@ -664,12 +653,13 @@ export class SimulatedHost {
     this.terminate(process)
   }
   snapshot(): RawSnapshot {
-    const processes: Array<RawProcess> = [...this.processes.values()].toSorted((a, b) => a.pid - b.pid).map(process => ({
+    const processes: Array<RawProcess> = this.processes.values().toArray().toSorted((a, b) => a.pid - b.pid).map(process => ({
       pid: process.pid,
       ppid: process.ppid,
       comm: process.comm,
       cmdline: process.cmdline,
-      state: process.stopped ? 'T' : process.kernel ? 'I' : process.load > 0.5 || this.random.chance(process.load) ? 'R' : 'S',
+      isKernelThread: process.kernel,
+      state: this.processState(process),
       uid: process.uid,
       ticks: Math.floor(process.ticks),
       startTicks: process.startTicks,
@@ -770,7 +760,7 @@ export class SimulatedHost {
         card: 'card1',
         busy: gpuBusy,
         vramTotal: 25_753_026_560,
-        vramUsed: Math.round(1.1 * gigabyte + (this.containers.has('ollama') && [...this.processes.values()].some(process => process.comm === 'ollama_llama_se') ? 17.8 * gigabyte : 0) + this.gpuBusy * 1.2 * gigabyte),
+        vramUsed: Math.round(1.1 * gigabyte + (this.containers.has('ollama') && this.processes.values().some(process => process.comm === 'ollama_llama_se') ? 17.8 * gigabyte : 0) + this.gpuBusy * 1.2 * gigabyte),
       }],
       hostname: 'atlas',
       users: {...users},
@@ -816,8 +806,7 @@ export class SimulatedHost {
   }
   spontaneousEvents(dt: number) {
     const random = this.random
-    const children = [...this.processes.values()]
-    const findByComm = (comm: string) => children.find(process => process.comm === comm)
+    const findByComm = (comm: string) => this.processes.values().find(process => process.comm === comm)
     // health checks from cron
     if (random.chance(dt / 12)) {
       const cron = findByComm('cron')
@@ -883,7 +872,7 @@ export class SimulatedHost {
     }
     // video transcodes triggered by the worker
     if (random.chance(dt / 160) && !findByComm('ffmpeg')) {
-      const worker = children.find(process => process.comm === 'celery' && process.container === 'worker')
+      const worker = this.processes.values().find(process => process.comm === 'celery' && process.container === 'worker')
       if (worker) {
         const id = random.hex(8)
         this.spawn({
@@ -905,10 +894,15 @@ export class SimulatedHost {
         })
       }
     }
-    for (const respawn of this.pendingRespawns.filter(entry => entry.at <= this.uptime)) {
-      respawn.run()
+    const pending = this.pendingRespawns
+    this.pendingRespawns = []
+    for (const entry of pending) {
+      if (entry.at <= this.uptime) {
+        entry.run()
+      } else {
+        this.pendingRespawns.push(entry)
+      }
     }
-    this.pendingRespawns = this.pendingRespawns.filter(entry => entry.at > this.uptime)
   }
   startContainer(key: ContainerKey, initial = false) {
     const definition = containerDefinitions[key]
@@ -1003,10 +997,11 @@ export class SimulatedHost {
       if (bursting && profile.burst?.gpu) {
         gpuDemand = Math.max(gpuDemand, profile.burst.gpu * process.burstStrength)
       }
-      if (profile.memory > 0) {
-        const jitter = profile.memoryJitter ?? profile.memory * 0.01
-        process.rss = Math.min(profile.memory * 2.2, Math.max(profile.memory * 0.4, process.rss + jitter * random.gauss() * Math.sqrt(dt) + (profile.memory - process.rss) * 0.02 * dt))
+      if (profile.memory <= 0) {
+        continue
       }
+      const jitter = profile.memoryJitter ?? profile.memory * 0.01
+      process.rss = Math.min(profile.memory * 2.2, Math.max(profile.memory * 0.4, process.rss + jitter * random.gauss() * Math.sqrt(dt) + (profile.memory - process.rss) * 0.02 * dt))
     }
     this.accountCpu(dt, coreLoads, niceLoads, totalRead + totalWrite)
     this.accountMemory(dt, totalRead)
@@ -1026,7 +1021,7 @@ export class SimulatedHost {
   }
   terminate(process: SimProcess): void {
     if (process.comm === 'containerd-shim') {
-      const main = [...this.processes.values()].find(candidate => candidate.ppid === process.pid && candidate.container)
+      const main = this.processes.values().find(candidate => candidate.ppid === process.pid && candidate.container)
       if (main) {
         this.terminate(main)
         return
@@ -1042,10 +1037,9 @@ export class SimulatedHost {
     if (containerMain) {
       const shimPid = process.ppid
       // the container dies with its init process and Docker’s restart policy brings it back
-      for (const candidate of this.processes.values()) {
-        if (candidate.container === process.container) {
-          this.processes.delete(candidate.pid)
-        }
+      const members = this.processes.values().filter(candidate => candidate.container === process.container).map(candidate => candidate.pid).toArray()
+      for (const pid of members) {
+        this.processes.delete(pid)
       }
       this.processes.delete(shimPid)
       this.scheduleContainerRestart(process.container as ContainerKey)
@@ -1067,326 +1061,13 @@ export class SimulatedHost {
     // shared pages are counted per process, so the real footprint is smaller
     return rss * 0.72 + 2.1 * gigabyte
   }
-}
-
-const aged = (context: ContainerStartContext, process: SimProcess, spread = 0.05) => {
-  if (context.age > 0) {
-    context.host.age(process, context.age * (1 - context.host.random.range(0, spread)))
+  private processState(process: SimProcess) {
+    if (process.stopped) {
+      return 'T'
+    }
+    if (process.kernel) {
+      return 'I'
+    }
+    return process.load > 0.5 || this.random.chance(process.load) ? 'R' : 'S'
   }
-  return process
 }
-const containerDefinitions = {
-  postgres: {
-    name: 'postgres',
-    image: 'postgres:18-alpine',
-    start: context => {
-      const {host, container, parent} = context
-      const main = aged(context, host.spawn({
-        comm: 'postgres',
-        cmdline: ['postgres', '-c', 'shared_buffers=4GB', '-c', 'max_connections=200', '-c', 'effective_io_concurrency=200'],
-        ppid: parent,
-        container,
-        uid: 70,
-        profile: {
-          cpu: 0.004,
-          memory: 180 * megabyte,
-        },
-      }))
-      const child = (title: string, profile: Partial<Profile>) => {
-        const spawn = () => host.spawn({
-          comm: 'postgres',
-          cmdline: [`postgres: ${title}`],
-          ppid: main.pid,
-          container,
-          uid: 70,
-          profile,
-          respawn: spawn,
-        })
-        return aged(context, spawn(), 0.02)
-      }
-      child('checkpointer', {
-        cpu: 0.001,
-        memory: 1.9 * gigabyte,
-        write: 180_000,
-        burst: {
-          chance: 1 / 90,
-          cpu: 0.2,
-          duration: [3, 8],
-          write: 60 * megabyte,
-        },
-      })
-      child('background writer', {
-        cpu: 0.001,
-        memory: 700 * megabyte,
-        write: 40_000,
-      })
-      child('walwriter', {
-        cpu: 0.002,
-        memory: 24 * megabyte,
-        write: 300_000,
-      })
-      child('autovacuum launcher', {
-        cpu: 0.0005,
-        memory: 12 * megabyte,
-        burst: {
-          chance: 1 / 120,
-          cpu: 0.6,
-          duration: [4, 15],
-          read: 40 * megabyte,
-        },
-      })
-      child('logical replication launcher', {
-        cpu: 0.0001,
-        memory: 9 * megabyte,
-      })
-      for (let index = 0; index < 6; index++) {
-        child(`app appdb 172.19.0.${host.random.int(3, 9)}(${host.random.int(40_000, 60_000)}) idle`, {
-          cpu: 0.03,
-          memory: 140 * megabyte,
-          diurnal: true,
-          burst: {
-            chance: 1 / 25,
-            cpu: 0.8,
-            duration: [0.3, 3],
-            read: 25 * megabyte,
-          },
-        })
-      }
-    },
-  },
-  redis: {
-    name: 'redis',
-    image: 'valkey/valkey:8-alpine',
-    start: context => {
-      const {host, container, parent} = context
-      aged(context, host.spawn({
-        comm: 'valkey-server',
-        cmdline: ['valkey-server *:6379'],
-        ppid: parent,
-        container,
-        uid: 999,
-        threads: 6,
-        profile: {
-          cpu: 0.03,
-          memory: 1.2 * gigabyte,
-          memoryJitter: 3 * megabyte,
-          diurnal: true,
-          write: 20_000,
-        },
-      }))
-    },
-  },
-  api: {
-    name: 'api',
-    image: 'ghcr.io/jaid/shop-api:2.14.1',
-    start: context => {
-      const {host, container, parent} = context
-      const init = aged(context, host.spawn({
-        comm: 'tini',
-        cmdline: ['/sbin/tini', '--', 'node', '--enable-source-maps', 'dist/server.js'],
-        ppid: parent,
-        container,
-        uid: 1000,
-        profile: {
-          cpu: 0,
-          memory: 1 * megabyte,
-        },
-      }))
-      aged(context, host.spawn({
-        comm: 'node',
-        cmdline: ['node', '--enable-source-maps', '--max-old-space-size=2048', 'dist/server.js', '--port=3000', '--database-url=postgres://app:hunter2@postgres:5432/appdb', '--redis', 'redis://redis:6379/0'],
-        ppid: init.pid,
-        container,
-        uid: 1000,
-        threads: 11,
-        profile: {
-          cpu: 0.45,
-          noise: 0.5,
-          memory: 420 * megabyte,
-          memoryJitter: 6 * megabyte,
-          diurnal: true,
-          burst: {
-            chance: 1 / 18,
-            cpu: 0.9,
-            duration: [1, 5],
-          },
-        },
-      }))
-    },
-  },
-  worker: {
-    name: 'worker',
-    image: 'ghcr.io/jaid/shop-worker:2.14.1',
-    start: context => {
-      const {host, container, parent} = context
-      const main = aged(context, host.spawn({
-        comm: 'celery',
-        cmdline: ['/usr/local/bin/python3', '-m', 'celery', '-A', 'tasks', 'worker', '--concurrency=4', '--loglevel=INFO'],
-        ppid: parent,
-        container,
-        uid: 1000,
-        threads: 3,
-        profile: {
-          cpu: 0.01,
-          memory: 190 * megabyte,
-        },
-      }))
-      for (let index = 0; index < 4; index++) {
-        const spawn = () => host.spawn({
-          comm: 'celery',
-          cmdline: ['/usr/local/bin/python3', '-m', 'celery', '-A', 'tasks', 'worker', '--concurrency=4', '--loglevel=INFO'],
-          ppid: main.pid,
-          container,
-          uid: 1000,
-          respawn: spawn,
-          profile: {
-            cpu: 0.008,
-            memory: 230 * megabyte,
-            memoryJitter: 4 * megabyte,
-            burst: {
-              chance: 1 / 40,
-              cpu: 0.95,
-              duration: [2, 10],
-              read: 2 * megabyte,
-              write: 1 * megabyte,
-            },
-          },
-        })
-        aged(context, spawn(), 0.01)
-      }
-    },
-  },
-  nginx: {
-    name: 'nginx',
-    image: 'nginx:1.29-alpine',
-    start: context => {
-      const {host, container, parent} = context
-      const master = aged(context, host.spawn({
-        comm: 'nginx',
-        cmdline: ['nginx: master process nginx -g daemon off;'],
-        ppid: parent,
-        container,
-        reloadsOnHup: true,
-        profile: {
-          cpu: 0.0005,
-          memory: 11 * megabyte,
-        },
-      }))
-      for (let index = 0; index < 4; index++) {
-        const spawn = () => host.spawn({
-          comm: 'nginx',
-          cmdline: ['nginx: worker process'],
-          ppid: master.pid,
-          container,
-          uid: 101,
-          respawn: spawn,
-          profile: {
-            cpu: 0.06,
-            memory: 14 * megabyte,
-            diurnal: true,
-            write: 30_000,
-            burst: {
-              chance: 1 / 40,
-              cpu: 0.3,
-              duration: [0.5, 2],
-            },
-          },
-        })
-        aged(context, spawn(), 0.01)
-      }
-    },
-  },
-  prometheus: {
-    name: 'prometheus',
-    image: 'prom/prometheus:v3.6.0',
-    start: context => {
-      const {host, container, parent} = context
-      aged(context, host.spawn({
-        comm: 'prometheus',
-        cmdline: ['/bin/prometheus', '--config.file=/etc/prometheus/prometheus.yml', '--storage.tsdb.path=/prometheus', '--storage.tsdb.retention.time=90d'],
-        ppid: parent,
-        container,
-        uid: 65_534,
-        threads: 21,
-        profile: {
-          cpu: 0.16,
-          memory: 890 * megabyte,
-          memoryJitter: 5 * megabyte,
-          write: 900_000,
-          burst: {
-            chance: 1 / 60,
-            cpu: 1.4,
-            duration: [2, 6],
-            read: 80 * megabyte,
-            write: 30 * megabyte,
-          },
-        },
-      }))
-    },
-  },
-  grafana: {
-    name: 'grafana',
-    image: 'grafana/grafana:12.2.0',
-    start: context => {
-      const {host, container, parent} = context
-      aged(context, host.spawn({
-        comm: 'grafana',
-        cmdline: ['grafana', 'server', '--homepath=/usr/share/grafana', '--config=/etc/grafana/grafana.ini', '--packaging=docker', 'cfg:default.log.mode=console'],
-        ppid: parent,
-        container,
-        uid: 472,
-        threads: 23,
-        profile: {
-          cpu: 0.015,
-          memory: 310 * megabyte,
-          burst: {
-            chance: 1 / 45,
-            cpu: 0.7,
-            duration: [1, 3],
-          },
-        },
-      }))
-    },
-  },
-  ollama: {
-    name: 'ollama',
-    image: 'ollama/ollama:0.12.3-rocm',
-    start: context => {
-      const {host, container, parent} = context
-      const serve = aged(context, host.spawn({
-        comm: 'ollama',
-        cmdline: ['/bin/ollama', 'serve'],
-        ppid: parent,
-        container,
-        uid: 998,
-        threads: 30,
-        profile: {
-          cpu: 0.01,
-          memory: 420 * megabyte,
-        },
-      }))
-      aged(context, host.spawn({
-        comm: 'ollama_llama_se',
-        cmdline: ['/usr/bin/ollama', 'runner', '--model', '/root/.ollama/models/blobs/sha256-6e4c38e1172f42fdbff13edf9a7a017679fb82b0fde415a3e8b3c31c6ed4a4e4', '--ctx-size', '16384', '--batch-size', '512', '--n-gpu-layers', '99', '--threads', '12', '--parallel', '2', '--port', '41239'],
-        ppid: serve.pid,
-        container,
-        uid: 998,
-        threads: 38,
-        profile: {
-          cpu: 0.02,
-          memory: 2.3 * gigabyte,
-          burst: {
-            chance: 1 / 25,
-            cpu: 1.1,
-            duration: [6, 28],
-            gpu: 0.97,
-          },
-        },
-      }), 0.5)
-    },
-  },
-} satisfies Record<string, ContainerDefinition>
-
-type ContainerKey = keyof typeof containerDefinitions
-
-const containerKeys = Object.keys(containerDefinitions) as Array<ContainerKey>

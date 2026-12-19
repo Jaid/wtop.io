@@ -1,4 +1,5 @@
 import type {ProcessRow} from '#src/lib/monitor/types.ts'
+import type {IconType} from 'react-icons'
 
 import {FiActivity, FiAnchor, FiBox, FiClock, FiCpu, FiGitBranch, FiPause, FiTrendingUp, FiX, FiZap} from 'react-icons/fi'
 
@@ -7,7 +8,7 @@ import {stateDescriptions} from '#src/lib/monitor/processes.ts'
 
 import css from './style.module.sass'
 
-const stateIcons = {
+const stateIcons: Partial<Record<string, IconType>> = {
   R: FiZap,
   D: FiClock,
   T: FiPause,
@@ -15,8 +16,8 @@ const stateIcons = {
   Z: FiX,
   X: FiX,
 }
-const ProcessTags = ({process}: {process: ProcessRow}) => {
-  const StateIcon = stateIcons[process.state as keyof typeof stateIcons] ?? FiActivity
+const ProcessTags = ({process}: {process: Pick<ProcessRow, 'container' | 'detached' | 'formerParent' | 'heavy' | 'isAgent' | 'isKernelThread' | 'orphan' | 'state'>}) => {
+  const StateIcon = stateIcons[process.state] ?? FiActivity
   const state = !['I', 'S'].includes(process.state)
   return <span className={css.tags}>
     {process.isAgent && <Tip content='Wtop collector'><span className={css.tag} aria-label='Wtop collector' data-tag='wtop'><img alt='' src='/icon.svg' /></span></Tip>}

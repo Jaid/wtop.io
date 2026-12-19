@@ -5,7 +5,7 @@ export type PeakSample = {
   value: number
 }
 
-/** Monotonic maximum queue. Old values expire without extending lower peaks. */
+/** A monotonic queue lets old peaks expire without extending lower ones. */
 export class PeakHold {
   private readonly queue: Array<PeakSample> = []
   constructor(readonly holdMs = 5000) {}
@@ -26,6 +26,6 @@ export class PeakHold {
     while (this.queue.length && this.queue[0].time + this.holdMs <= time) {
       this.queue.shift()
     }
-    return this.queue[0]
+    return this.queue.at(0)
   }
 }

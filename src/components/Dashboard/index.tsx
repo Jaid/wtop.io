@@ -3,7 +3,7 @@ import type {Signal} from '#src/lib/procfs/script.ts'
 import type {SortKey} from '#src/queryParameters.ts'
 import type {FunctionComponent} from 'react'
 
-import {useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore} from 'react'
+import {useCallback, useEffect, useEffectEvent, useRef, useState, useSyncExternalStore} from 'react'
 import {FiAlertTriangle, FiLoader, FiRefreshCw, FiSettings} from 'react-icons/fi'
 import {Link, useLocation} from 'wouter'
 
@@ -18,7 +18,7 @@ import SensorsPanel from '#component/SensorsPanel'
 import ShortcutsDialog from '#component/ShortcutsDialog'
 import StoragePanel from '#component/StoragePanel'
 import {ToastProvider, useToasts} from '#component/Toasts'
-import {getStoredBearer, useStoredBearers} from '#src/lib/bearerStore.ts'
+import {useStoredBearer} from '#src/lib/bearerStore.ts'
 import {DashboardSettings} from '#src/lib/dashboardSettings.ts'
 import {resolveTargetAddressSpace} from '#src/lib/docker/addressSpace.ts'
 import {formatNumber, formatRetry} from '#src/lib/format.ts'
@@ -41,9 +41,9 @@ const idleState: MonitorState = {
   paused: false,
   failures: 0,
   sampleCount: 0,
-  version: 0,
 }
-const noopSubscribe = () => () => {}
+const noop = () => {}
+const noopSubscribe = () => noop
 const isTyping = (target: EventTarget | null) => {
   const element = target as HTMLElement | null
   return Boolean(element && (['INPUT', 'SELECT', 'TEXTAREA'].includes(element.tagName) || element.isContentEditable))
@@ -91,17 +91,13 @@ const DashboardView = ({demo = false, parameters}: Props & {parameters: ReturnTy
   const {values, setParameter, search, errors} = parameters
   const [, navigate] = useLocation()
   const toasts = useToasts()
-  useStoredBearers()
   const [helpOpen, setHelpOpen] = useState(false)
   const filterRef = useRef<HTMLInputElement>(null)
   const endpointKey = getEndpointKey(values)
   const baseUrl = getApiBaseUrl(values)
-  const bearer = values.bearer ?? getStoredBearer(endpointKey)
+  const storedBearer = useStoredBearer(endpointKey)
+  const bearer = values.bearer ?? storedBearer
   const [monitor, setMonitor] = useState<Monitor>()
-  const intervalRef = useRef(values.interval)
-  useLayoutEffect(() => {
-    intervalRef.current = values.interval
-  }, [values.interval])
   const setupHref = `/setup${search ? `?${search}` : ''}`
   const needsSetup = !demo && (!baseUrl || ['host', 'port', 'protocol', 'path'].some(key => key in errors))
   const homeHref = `/home${search ? `?${search}` : ''}`
@@ -110,8 +106,8 @@ const DashboardView = ({demo = false, parameters}: Props & {parameters: ReturnTy
       navigate(homeHref, {replace: true})
     }
   }, [needsSetup, navigate, homeHref])
-  useEffect(() => {
-    if (needsSetup) {
+  const attachMonitor = useCallback((node: HTMLDivElement | null) => {
+    if (!node) {
       return
     }
     const source = demo ? new SimulationSource : new DockerSource({
@@ -128,17 +124,13 @@ const DashboardView = ({demo = false, parameters}: Props & {parameters: ReturnTy
       }),
     })
     const created = new Monitor(source, {
-      interval: intervalRef.current,
+      interval: values.interval,
       historySeconds: values.history,
     })
-    // Each effect owns a disposable resource, including Strict Mode replay.
     setMonitor(created)
     created.start()
     return () => created.stop()
-  }, [demo, baseUrl, bearer, values.image, values.lifetime, values.history, values.argv, values.destructive, values.interactive, values.addressSpace, values.host, values.protocol, needsSetup])
-  useEffect(() => {
-    monitor?.setInterval(values.interval)
-  }, [monitor, values.interval])
+  }, [demo, baseUrl, bearer, values.image, values.lifetime, values.interval, values.history, values.argv, values.destructive, values.interactive, values.addressSpace, values.host, values.protocol])
   useEffect(() => {
     if (!monitor) {
       return
@@ -148,70 +140,52 @@ const DashboardView = ({demo = false, parameters}: Props & {parameters: ReturnTy
     update()
     return () => document.removeEventListener('visibilitychange', update)
   }, [monitor])
-  const soundRef = useRef(values.sound)
-  useLayoutEffect(() => {
-    soundRef.current = values.sound
-  }, [values.sound])
-  useEffect(() => {
-    if (!monitor) {
-      return
-    }
-    return monitor.onEvent((event: MonitorEvent) => {
-      const sound = soundRef.current
-      switch (event.type) {
-        case 'connected': {
-          if (sound) {
-            playSound('connect', sound)
-          }
-          break
-        }
-        case 'lost': {
-          toasts.push({
-            kind: 'warning',
-            title: 'Connection lost',
-            body: event.error?.message,
-            duration: 6000,
-          })
-          if (sound) {
-            playSound('lost', sound)
-          }
-          break
-        }
-        case 'restored': {
-          toasts.push({
-            kind: 'success',
-            title: 'Connection restored',
-          })
-          if (sound) {
-            playSound('restored', sound)
-          }
-          break
-        }
-        case 'signal-sent': {
-          toasts.push({
-            kind: 'success',
-            title: `Sent SIG${event.signal} to PID ${event.pid}`,
-          })
-          if (sound) {
-            playSound('signal', sound)
-          }
-          break
-        }
-        case 'signal-failed': {
-          toasts.push({
-            kind: 'error',
-            title: `Could not send SIG${event.signal} to PID ${event.pid}`,
-            body: event.error?.message,
-            duration: 8000,
-          })
-          if (sound) {
-            playSound('error', sound)
-          }
-          break
-        }
+  const onMonitorEvent = useEffectEvent((event: MonitorEvent) => {
+    const sound = values.sound
+    switch (event.type) {
+      case 'connected': {
+        playSound('connect', sound)
+        break
       }
-    })
-  }, [monitor, toasts])
+      case 'lost': {
+        toasts.push({
+          kind: 'warning',
+          title: 'Connection lost',
+          body: event.error?.message,
+          duration: 6000,
+        })
+        playSound('lost', sound)
+        break
+      }
+      case 'restored': {
+        toasts.push({
+          kind: 'success',
+          title: 'Connection restored',
+        })
+        playSound('restored', sound)
+        break
+      }
+      case 'signal-sent': {
+        toasts.push({
+          kind: 'success',
+          title: `Sent SIG${event.signal} to PID ${event.pid}`,
+        })
+        playSound('signal', sound)
+        break
+      }
+      case 'signal-failed': {
+        toasts.push({
+          kind: 'error',
+          title: `Could not send SIG${event.signal} to PID ${event.pid}`,
+          body: event.error?.message,
+          duration: 8000,
+        })
+        playSound('error', sound)
+        break
+      }
+    }
+  })
+  useEffect(() => monitor?.onEvent(onMonitorEvent), [monitor])
   const state = useSyncExternalStore(monitor?.subscribe ?? noopSubscribe, monitor?.getState ?? (() => idleState), () => idleState)
   const frame = state.frame
   useEffect(() => {
@@ -242,7 +216,7 @@ const DashboardView = ({demo = false, parameters}: Props & {parameters: ReturnTy
       if ([' ', '?', 'c', 'f', 'k', 'm', 'n', 'p', 't'].includes(key.toLowerCase())) {
         playSound('click', values.sound)
       }
-      if (key === ' ' && !(event.target instanceof HTMLButtonElement)) {
+      if (key === ' ') {
         event.preventDefault()
         togglePause()
       } else if (key.toLowerCase() === 'f') {
@@ -274,14 +248,14 @@ const DashboardView = ({demo = false, parameters}: Props & {parameters: ReturnTy
   const shown = new Set(selectedKeys(values.panels))
   const hasResources = ['cpu', 'memory', 'network', 'storage', 'sensors'].some(key => shown.has(key))
   const endpoint = baseUrl ?? ''
-  const panelProps = frame && monitor ? {
+  const panelProps = frame ? {
     frame,
     history: state.history!,
     interval: values.interval,
     paused: state.paused,
     windowSeconds: values.history,
   } : undefined
-  return <div className={css.dashboard} data-interactive={values.interactive} {...menuSoundHandlers(values.sound, values.interactive)}>
+  return <div className={css.dashboard} data-interactive={values.interactive} ref={attachMonitor} {...menuSoundHandlers(values.sound, values.interactive)}>
     <Header
       demo={demo}
       endpoint={endpoint}

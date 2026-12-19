@@ -31,7 +31,7 @@ const ShortcutsDialog: FunctionComponent<Props> = ({destructive, onClose, open})
       return
     }
     if (open && !dialog.open) {
-      dialog.showModal?.()
+      dialog.showModal()
     } else if (!open && dialog.open) {
       dialog.close()
     }

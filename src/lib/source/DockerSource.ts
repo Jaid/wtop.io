@@ -9,6 +9,7 @@ import {unpack} from 'msgpackr/unpack'
 import {demuxDockerStream, gunzip} from '#src/lib/docker/demux.ts'
 import {DockerClient, DockerError} from '#src/lib/docker/DockerClient.ts'
 import {collectorRevision} from '#src/lib/procfs/collectorSource.ts'
+import {collectorProtocol} from '#src/lib/procfs/protocol.ts'
 import {collectorCommand, isSignal} from '#src/lib/procfs/script.ts'
 import {validateSnapshot} from '#src/lib/procfs/validate.ts'
 
@@ -37,8 +38,9 @@ type ExecInspect = {
   ExitCode: number | null
   Running: boolean
 }
+const decoder = new TextDecoder
+const encoder = new TextEncoder
 const agentLabel = 'io.wtop.collector'
-const agentProtocol = '3'
 
 /** Preserve digest pins when pulling; never silently replace them with a mutable tag. */
 export const splitImageReference = (image: string) => {
@@ -62,7 +64,7 @@ export const agentConfig = (image: string, lifetime: number) => ({
     lifetime,
   }),
   Labels: {
-    [agentLabel]: agentProtocol,
+    [agentLabel]: String(collectorProtocol),
     'io.wtop.revision': collectorRevision,
   },
   Tty: false,
@@ -106,7 +108,7 @@ export const validateAgent = (value: unknown, expected: AgentConfig, name: strin
   const labels = object(config.Labels)
   const valid = typeof inspection.Id === 'string' && /^[0-9a-f]{64}$/.test(inspection.Id) && inspection.Name === `/${name}`
     && config.Image === expected.Image && config.User === expected.User && config.WorkingDir === expected.WorkingDir
-    && sameArray(config.Cmd, expected.Cmd) && (config.Entrypoint == null || sameArray(config.Entrypoint, []))
+    && sameArray(config.Cmd, expected.Cmd) && (config.Entrypoint === null || config.Entrypoint === undefined || sameArray(config.Entrypoint, []))
     && config.Tty === false && config.OpenStdin === false
     && Object.entries(expected.Labels).every(([key, val]) => labels[key] === val)
     && Object.entries(expected.HostConfig).every(([key, val]) => typeof val === 'object' || host[key] === val)
@@ -132,25 +134,25 @@ const collectorErrors: Record<string, string> = {
 const isHttp = (error: unknown, ...statuses: Array<number>) => error instanceof DockerError && statuses.includes(error.status ?? 0)
 const wait = (ms: number, signal: AbortSignal) => new Promise<void>((resolve, reject) => {
   signal.throwIfAborted()
-  const stop = () => {
-    clearTimeout(timer); reject(signal.reason)
-  }
   const timer = setTimeout(() => {
-    signal.removeEventListener('abort', stop); resolve()
+    signal.removeEventListener('abort', stop)
+    resolve()
   }, ms)
+  function stop() {
+    clearTimeout(timer)
+    reject(signal.reason)
+  }
   signal.addEventListener('abort', stop, {once: true})
 })
 
-/** One shared, identity-checked collector; transport stays entirely on the Docker API. */
 export class DockerSource extends DataSource {
   readonly client: DockerClient
   containers = new Map<string, ContainerInfo>
   containersFetchedAt = 0
   readonly controller = new AbortController
-  readonly id = 'docker'
   readonly options: DockerSourceOptions
-  readonly title: string
   private ensuring?: Promise<string>
+  private readonly hostname: string
   private identity?: Promise<{
     config: AgentConfig
     name: string
@@ -159,7 +161,8 @@ export class DockerSource extends DataSource {
   constructor(options: DockerSourceOptions) {
     super()
     this.options = options
-    this.title = new URL(options.baseUrl).host
+    const endpoint = new URL(options.baseUrl)
+    this.hostname = endpoint.host
     this.client = new DockerClient({
       ...options,
       signal: this.controller.signal,
@@ -170,7 +173,8 @@ export class DockerSource extends DataSource {
     let first: Sample | undefined
     for (let attempt = 0; attempt < 20; attempt++) {
       try {
-        first = await this.sample(); break
+        first = await this.sample()
+        break
       } catch (error) {
         if (!(Error.isError(error) && error.message === 'Collector is not ready.') || attempt === 19) {
           throw error
@@ -183,7 +187,7 @@ export class DockerSource extends DataSource {
     }
     const snapshot = first.snapshot
     return {
-      hostname: snapshot.hostname ?? this.title,
+      hostname: snapshot.hostname ?? this.hostname,
       architecture: snapshot.architecture,
       kernel: snapshot.kernel,
       memoryTotal: snapshot.memory.total,
@@ -202,28 +206,6 @@ export class DockerSource extends DataSource {
       })
     }
     return this.ensuring
-  }
-  async refreshContainers(force = false) {
-    if (!force && this.containersFetchedAt && Date.now() - this.containersFetchedAt < 10_000) {
-      return this.containers
-    }
-    try {
-      const rows = await this.client.json<Array<ContainerSummary>>('GET', '/containers/json')
-      this.containers = new Map(rows.map(row => [row.Id, {
-        id: row.Id,
-        name: (row.Names?.[0] ?? row.Id.slice(0, 12)).replace(/^\//, ''),
-        image: row.Image,
-        state: row.State,
-        status: row.Status,
-        composeProject: row.Labels?.['com.docker.compose.project'],
-        composeService: row.Labels?.['com.docker.compose.service'],
-      }]))
-      this.containersFetchedAt = Date.now()
-    } catch {
-      this.controller.signal.throwIfAborted()
-      // Cosmetic metadata may be unavailable behind a restricted proxy.
-    }
-    return this.containers
   }
   async sample(): Promise<Sample> {
     if (!this.agentContainerId) {
@@ -246,7 +228,7 @@ export class DockerSource extends DataSource {
       }
     }
     const [response, containers] = await Promise.all([collect(), this.refreshContainers()])
-    if (response.protocol !== Number(agentProtocol)) {
+    if (response.protocol !== collectorProtocol) {
       throw new Error('The collector protocol does not match this application.')
     }
     return {
@@ -257,17 +239,17 @@ export class DockerSource extends DataSource {
     }
   }
   /** Never retry a signal: a failed response does not prove the signal was not delivered. */
-  async signal(pid: number, signal: Signal, startTicks?: number) {
+  async signal(pid: number, signal: Signal, startTicks: number) {
     if (!this.options.destructive) {
       throw new Error('Destructive actions are disabled.')
     }
-    if (!this.agentContainerId || !Number.isSafeInteger(pid) || pid <= 1 || !Number.isSafeInteger(startTicks) || startTicks! < 0 || !isSignal(signal)) {
+    if (!this.agentContainerId || !Number.isSafeInteger(pid) || pid <= 1 || !Number.isSafeInteger(startTicks) || startTicks < 0 || !isSignal(signal)) {
       throw new Error('A valid process identity and active collector are required.')
     }
     await this.execute(collectorCommand({
       action: 'signal',
       pid,
-      startTicks: startTicks!,
+      startTicks,
       signal,
     }))
   }
@@ -289,7 +271,10 @@ export class DockerSource extends DataSource {
       },
       timeout: 300_000,
     })
-    for (const line of (new TextDecoder).decode(bytes).split('\n').filter(line => line.trim())) {
+    for (const line of decoder.decode(bytes).split('\n')) {
+      if (!line.trim()) {
+        continue
+      }
       const progress = object(parseJson(line))
       if (progress.error || progress.errorDetail) {
         throw new Error('Docker could not pull the collector image. Check the image reference and registry access.')
@@ -368,7 +353,7 @@ export class DockerSource extends DataSource {
       timeout: 30_000,
     })
     const {stdout, stderr} = demuxDockerStream(bytes)
-    if ((new TextDecoder).decode(stderr).trim() === 'WTOP_NOT_READY') {
+    if (decoder.decode(stderr).trim() === 'WTOP_NOT_READY') {
       throw new Error('Collector is not ready.')
     }
     if (stderr.length || !stdout.length) {
@@ -417,14 +402,36 @@ export class DockerSource extends DataSource {
   private getIdentity() {
     this.identity ??= (async () => {
       const config = agentConfig(this.options.image, this.options.lifetime)
-      const bytes = (new TextEncoder).encode(JSON.stringify(config))
+      const bytes = encoder.encode(JSON.stringify(config))
       const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))
       const suffix = hash.toHex().slice(0, 20)
       return {
         config,
-        name: `wtop-agent-v${agentProtocol}-${suffix}`,
+        name: `wtop-agent-v${collectorProtocol}-${suffix}`,
       }
     })()
     return this.identity
+  }
+  private async refreshContainers() {
+    if (this.containersFetchedAt && Date.now() - this.containersFetchedAt < 10_000) {
+      return this.containers
+    }
+    try {
+      const rows = await this.client.json<Array<ContainerSummary>>('GET', '/containers/json')
+      this.containers = new Map(rows.map(row => [row.Id, {
+        id: row.Id,
+        name: (row.Names?.[0] ?? row.Id.slice(0, 12)).replace(/^\//, ''),
+        image: row.Image,
+        state: row.State,
+        status: row.Status,
+        composeProject: row.Labels?.['com.docker.compose.project'],
+        composeService: row.Labels?.['com.docker.compose.service'],
+      }]))
+      this.containersFetchedAt = Date.now()
+    } catch {
+      this.controller.signal.throwIfAborted()
+      // Cosmetic metadata may be unavailable behind a restricted proxy.
+    }
+    return this.containers
   }
 }

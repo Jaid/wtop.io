@@ -21,7 +21,8 @@ export const censorArgv = (argv: ReadonlyArray<string>): Array<string> => {
       return mask(argument)
     }
     if (argument === '--') {
-      positional = true; return argument
+      positional = true
+      return argument
     }
     if (argument.startsWith('--')) {
       const equals = argument.indexOf('=')
@@ -34,9 +35,6 @@ export const censorArgv = (argv: ReadonlyArray<string>): Array<string> => {
   })
 }
 
-/**
- * Quotes an argument for display if it contains whitespace or is empty, so the joined command line stays unambiguous.
- */
 const quote = (argument: string) => {
   if (argument === '') {
     return '""'
@@ -49,11 +47,6 @@ const quote = (argument: string) => {
 
 export const joinArgv = (argv: ReadonlyArray<string>) => argv.map(quote).join(' ')
 
-/**
- * Applies the configured argv privacy mode.
- *
- * Returns `undefined` if argv should not be shown at all.
- */
 export const presentArgv = (argv: ReadonlyArray<string>, mode: ArgvMode): Array<string> | undefined => {
   if (mode === 'hidden') {
     return undefined

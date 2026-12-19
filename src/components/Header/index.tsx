@@ -56,7 +56,6 @@ const Header: FunctionComponent<Props> = ({demo, endpoint, interval, onHelp, onP
       info?.architecture && ['architecture', info.architecture],
       info?.cpuCount && ['CPUs', formatNumber(info.cpuCount)],
       info?.memoryTotal && ['memory', formatBytes(info.memoryTotal)],
-      info?.dockerVersion && ['Docker', info.dockerVersion],
       frame && ['uptime', formatUptime(frame.uptime)],
     ]} title={info?.hostname ?? 'Host'}
   />

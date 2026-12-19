@@ -12,18 +12,13 @@ export type SimulationSourceOptions = {
 
 const wait = (milliseconds: number) => new Promise(resolve => setTimeout(resolve, milliseconds))
 
-/**
- * Feeds the dashboard from a built-in simulation of a busy home server.
- */
 export class SimulationSource extends DataSource {
   readonly clock: () => number
   host?: SimulatedHost
-  readonly id = 'simulation'
   lastAdvance = 0
   readonly options: SimulationSourceOptions
   /** whether live samples were handed out, after which the past must not change anymore */
   sampled = false
-  readonly title = 'Simulation'
   constructor(options: SimulationSourceOptions = {}) {
     super()
     this.options = options
@@ -71,16 +66,13 @@ export class SimulationSource extends DataSource {
   async connect(onProgress: ProgressListener): Promise<HostInfo> {
     onProgress('Booting the simulated host', 'atlas')
     const host = this.getHost()
-    // a tiny pause makes the connection state visible without slowing anything down
     await wait(120)
     return {
       hostname: 'atlas',
-      operatingSystem: 'Ubuntu 24.04.3 LTS',
-      kernel: '6.8.0-85-generic',
+      operatingSystem: 'Ubuntu 26.04 LTS',
       architecture: 'x86_64',
       cpuCount: host.cores,
       memoryTotal: host.memory.total,
-      dockerVersion: '28.5.1',
     }
   }
   getHost() {
@@ -102,9 +94,9 @@ export class SimulationSource extends DataSource {
       receivedAt: this.clock(),
     }
   }
-  async signal(pid: number, signal: Signal, startTicks?: number) {
+  async signal(pid: number, signal: Signal, startTicks: number) {
     const host = this.catchUp()
-    if (startTicks !== undefined && !host.snapshot().processes.some(process => process.pid === pid && process.startTicks === startTicks)) {
+    if (host.processes.get(pid)?.startTicks !== startTicks) {
       throw new Error('The selected simulated process has exited.')
     }
     host.signal(pid, signal)

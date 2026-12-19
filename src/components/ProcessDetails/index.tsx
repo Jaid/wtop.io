@@ -64,7 +64,11 @@ const SignalButton: FunctionComponent<{
     }
   }
   return <Tip content={<TooltipTable rows={[['signal', `SIG${signal}`], ['effect', signalDescriptions[signal]]]} title={label} />}>
-    <button className={clsx(css.signalButton, css[tone], armed && css.armed)} disabled={disabled || pending} type='button' onClick={onClick}>
+    <button
+      className={clsx(css.signalButton, css[tone], armed && css.armed)} disabled={disabled || pending} type='button' onClick={() => {
+        onClick().catch(reportError)
+      }}
+    >
       <FiZap aria-hidden />
       {pending ? 'Sending…' : (armed ? `Confirm ${label.toLowerCase()}` : label)}
     </button>
@@ -153,7 +157,11 @@ const ProcessDetails: FunctionComponent<Props> = ({dateFormat = 'technical', arg
       <div className={css.section}>
         <div className={css.sectionTitle}>
           Command
-          {argv && argv.length > 0 && <button className={css.copy} type='button' onClick={copy}><FiCopy aria-hidden />{copied ? 'Copied' : 'Copy'}</button>}
+          {argv && argv.length > 0 && <button
+            className={css.copy} type='button' onClick={() => {
+              copy().catch(reportError)
+            }}
+          ><FiCopy aria-hidden />{copied ? 'Copied' : 'Copy'}</button>}
         </div>
         {argv === undefined && <div className={css.muted}>hidden by the argv setting</div>}
         {argv?.length === 0 && <div className={css.muted}>{row.isKernelThread ? 'kernel thread without a command line' : 'no command line available'}</div>}

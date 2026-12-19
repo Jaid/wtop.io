@@ -8,7 +8,7 @@ import {FiArrowRight, FiCheck, FiCopy, FiEye, FiEyeOff, FiKey, FiPlay, FiRotateC
 import {Link, useLocation} from 'wouter'
 
 import {Tip} from '#component/Tooltip'
-import {getStoredBearer, saveBearer, useStoredBearers} from '#src/lib/bearerStore.ts'
+import {saveBearer, useStoredBearer} from '#src/lib/bearerStore.ts'
 import {resolveTargetAddressSpace} from '#src/lib/docker/addressSpace.ts'
 import {DockerClient} from '#src/lib/docker/DockerClient.ts'
 import {toMonitorError} from '#src/lib/monitor/Monitor.ts'
@@ -54,9 +54,6 @@ const toDraft = (values: QueryParameters): Draft => ({
   reverse: String(values.reverse),
   addressSpace: values.addressSpace,
 })
-/**
- * Validates the draft field by field, producing typed values and human-readable errors.
- */
 const parseDraft = (draft: Draft) => {
   const values: Partial<QueryParameters> = {}
   const errors: Partial<Record<keyof QueryParameters, string>> = {}
@@ -119,9 +116,7 @@ const Setup: FunctionComponent = () => {
     requestRef.current?.abort()
     clearTimeout(copyTimerRef.current)
   }, [])
-  useStoredBearers()
   const {values, errors} = parseDraft(draft)
-  const allErrors = errors
   const [initialErrorEntries] = useState(() => Object.entries(initialErrors))
   const merged: QueryParameters = {
     ...defaults,
@@ -129,11 +124,11 @@ const Setup: FunctionComponent = () => {
   }
   const endpointKey = getEndpointKey(merged)
   const baseUrl = getApiBaseUrl(merged)
-  const storedBearer = getStoredBearer(endpointKey)
+  const storedBearer = useStoredBearer(endpointKey)
   const hasErrors = Object.keys(errors).length > 0
   const search = buildSearch(values, {includeBearer: true})
   const dashboardPath = `/${buildSearch(values)}`
-  const dashboardUrl = typeof location === 'undefined' ? dashboardPath : new URL(dashboardPath, location.origin).href
+  const {href: dashboardUrl} = new URL(dashboardPath, location.origin)
   const canOpen = Boolean(values.host) && !hasErrors
   useEffect(() => {
     document.title = 'Setup – wtop'
@@ -258,7 +253,7 @@ const Setup: FunctionComponent = () => {
       <section className={css.section}>
         <h2 className={css.sectionTitle}>Docker endpoint</h2>
         <div className={css.fields}>
-          <Field error={allErrors.protocol} label='Protocol' name='protocol'>
+          <Field error={errors.protocol} label='Protocol' name='protocol'>
             <div className={css.segmented} aria-label='Protocol' role='radiogroup'>
               {(['http', 'https'] as const).map(protocol => <button
                 key={protocol} className={clsx(merged.protocol === protocol && css.selected)} aria-checked={merged.protocol === protocol} role='radio' type='button' onClick={() => {
@@ -270,19 +265,23 @@ const Setup: FunctionComponent = () => {
               >{protocol}</button>)}
             </div>
           </Field>
-          <Field description='host name or IP address of the Docker daemon or its proxy' error={allErrors.host} label='Host' name='host' wide>
+          <Field description='host name or IP address of the Docker daemon or its proxy' error={errors.host} label='Host' name='host' wide>
             <input className={css.input} aria-label='host' autoComplete='off' autoFocus={!draft.host} name='host' placeholder='192.168.1.20' spellCheck={false} value={draft.host} onChange={event => set('host')(event.target.value)} />
           </Field>
-          <Field error={allErrors.port} label='Port' name='port'>
+          <Field error={errors.port} label='Port' name='port'>
             <input className={css.input} aria-label='port' inputMode='numeric' max={65_535} min={1} name='port' placeholder={String(defaults.port)} type='number' value={draft.port} onChange={event => set('port')(event.target.value)} />
           </Field>
-          <Field description='only needed if a reverse proxy serves the API below a sub path' error={allErrors.path} label='Path prefix' name='path'>
+          <Field description='only needed if a reverse proxy serves the API below a sub path' error={errors.path} label='Path prefix' name='path'>
             <input className={css.input} aria-label='path' name='path' placeholder='/docker' spellCheck={false} value={draft.path} onChange={event => set('path')(event.target.value)} />
           </Field>
         </div>
         <div className={css.endpoint}>
           <code className={css.endpointUrl}>{baseUrl ?? 'enter a host to build the endpoint URL'}</code>
-          <button className={css.secondary} disabled={!canOpen || test?.status === 'running'} type='button' onClick={runTest}><FiZap aria-hidden />{test?.status === 'running' ? 'Testing…' : 'Test connection'}</button>
+          <button
+            className={css.secondary} disabled={!canOpen || test?.status === 'running'} type='button' onClick={() => {
+              runTest().catch(reportError)
+            }}
+          ><FiZap aria-hidden />{test?.status === 'running' ? 'Testing…' : 'Test connection'}</button>
         </div>
         {test && test.status !== 'running' && <div className={clsx(css.test, css[test.status])} role='status'>
           <strong>{test.status === 'success' ? 'Connected.' : 'Failed.'}</strong> {test.message}
@@ -297,7 +296,9 @@ const Setup: FunctionComponent = () => {
               <FiKey className={css.bearerIcon} aria-hidden />
               <input
                 className={css.input} aria-label='Bearer token' autoComplete='off' disabled={!endpointKey} name='bearer' placeholder={storedBearer ? 'replace the saved token' : 'paste a token'} spellCheck={false} type={showBearer ? 'text' : 'password'} value={bearerInput} onChange={event => {
-                  requestRef.current?.abort(); setTest(undefined); setBearerInput(event.target.value)
+                  requestRef.current?.abort()
+                  setTest(undefined)
+                  setBearerInput(event.target.value)
                 }} onKeyDown={event => {
                   if (event.key === 'Enter') {
                     event.preventDefault()
@@ -332,31 +333,31 @@ const Setup: FunctionComponent = () => {
       <section className={css.section}>
         <h2 className={css.sectionTitle}>Dashboard</h2>
         <div className={css.fields}>
-          <Field description='milliseconds between samples' error={allErrors.interval} label='Refresh interval' name='interval'>
+          <Field description='milliseconds between samples' error={errors.interval} label='Refresh interval' name='interval'>
             <input className={css.input} aria-label='interval' min={250} name='interval' placeholder={String(defaults.interval)} step={250} type='number' value={draft.interval} onChange={event => set('interval')(event.target.value)} />
           </Field>
-          <Field description='seconds of history in graphs' error={allErrors.history} label='Graph window' name='history'>
+          <Field description='seconds of history in graphs' error={errors.history} label='Graph window' name='history'>
             <input className={css.input} aria-label='history' min={10} name='history' placeholder={String(defaults.history)} step={10} type='number' value={draft.history} onChange={event => set('history')(event.target.value)} />
           </Field>
-          <Field description='seconds a ghost bar remembers its recent peak; zero disables it' error={allErrors.linger} label='Peak linger' name='linger'>
+          <Field description='seconds a ghost bar remembers its recent peak; zero disables it' error={errors.linger} label='Peak linger' name='linger'>
             <input className={css.input} aria-label='Peak linger' max={3600} min={0} name='linger' step='any' type='number' value={draft.linger} onChange={event => set('linger')(event.target.value)} />
           </Field>
-          <Field description='Alerts includes connection and signal feedback. All also plays menu sounds. Browser autoplay policy still applies.' error={allErrors.sound} label='Sounds' name='sound'>
+          <Field description='Alerts includes connection and signal feedback. All also plays menu sounds. Browser autoplay policy still applies.' error={errors.sound} label='Sounds' name='sound'>
             <select className={css.input} aria-label='Sounds' name='sound' value={merged.sound} onChange={event => set('sound')(event.target.value)}>
               {soundModes.map(mode => <option key={mode} value={mode}>{mode}</option>)}
             </select>
           </Field>
-          <Field description={argvDescriptions[merged.argv]} error={allErrors.argv} label='Command lines' name='argv'>
+          <Field description={argvDescriptions[merged.argv]} error={errors.argv} label='Command lines' name='argv'>
             <div className={css.segmented} aria-label='Command lines' role='radiogroup'>
               {(['full', 'censored', 'hidden'] as const).map(mode => <button key={mode} className={clsx(merged.argv === mode && css.selected)} aria-checked={merged.argv === mode} role='radio' type='button' onClick={() => set('argv')(mode)}>{mode}</button>)}
             </div>
           </Field>
-          <Field error={allErrors.sort} label='Sort by' name='sort'>
+          <Field error={errors.sort} label='Sort by' name='sort'>
             <select className={css.input} aria-label='Sort by' name='sort' value={merged.sort} onChange={event => set('sort')(event.target.value)}>
               {sortKeys.map(key => <option key={key} value={key}>{key}</option>)}
             </select>
           </Field>
-          <Field description='initial process filter' error={allErrors.filter} label='Filter' name='filter'>
+          <Field description='initial process filter' error={errors.filter} label='Filter' name='filter'>
             <input className={css.input} aria-label='filter' name='filter' placeholder='container:postgres' spellCheck={false} value={draft.filter} onChange={event => set('filter')(event.target.value)} />
           </Field>
         </div>
@@ -371,7 +372,7 @@ const Setup: FunctionComponent = () => {
       </section>
       <section className={css.section}>
         <h2 className={css.sectionTitle}>Filter buttons</h2>
-        <Field description='One Label:filter expression per line. Repeated filter_button parameters replace the defaults; leave empty for no buttons.' error={allErrors.filter_button} label='Custom filter buttons' name='filter_button' wide>
+        <Field description='One Label:filter expression per line. Repeated filter_button parameters replace the defaults; leave empty for no buttons.' error={errors.filter_button} label='Custom filter buttons' name='filter_button' wide>
           <textarea className={css.input} aria-label='Custom filter buttons' name='filter_button' placeholder={'Heavy:tag:heavy\nOrphan:tag:orphan\nDetached:tag:detached'} rows={4} spellCheck={false} value={draft.filter_button} onChange={event => set('filter_button')(event.target.value)} />
         </Field>
       </section>
@@ -403,7 +404,7 @@ const Setup: FunctionComponent = () => {
       <details className={css.section}>
         <summary className={css.sectionTitle}>Advanced</summary>
         <div className={css.fields}>
-          <Field description='must provide Bun 1.4.2 (distroless or slim); no custom image build or published port is required' error={allErrors.image} label='Agent image' name='image' wide>
+          <Field description='must provide Bun and glibc (distroless or slim)' error={errors.image} label='Agent image' name='image' wide>
             <input className={css.input} aria-label='image' name='image' placeholder={defaults.image} spellCheck={false} value={draft.image} onChange={event => set('image')(event.target.value)} />
           </Field>
           <Field description='Auto detects IP literals and local names; override for split-horizon DNS.' label='Network address space' name='addressSpace'>
@@ -411,7 +412,7 @@ const Setup: FunctionComponent = () => {
               {['auto', 'local', 'loopback', 'public'].map(value => <option key={value} value={value}>{value}</option>)}
             </select>
           </Field>
-          <Field description='seconds the agent survives without requests' error={allErrors.lifetime} label='Agent lifetime' name='lifetime'>
+          <Field description='seconds the agent survives without requests' error={errors.lifetime} label='Agent lifetime' name='lifetime'>
             <input className={css.input} aria-label='lifetime' min={10} name='lifetime' placeholder={String(defaults.lifetime)} type='number' value={draft.lifetime} onChange={event => set('lifetime')(event.target.value)} />
           </Field>
         </div>
@@ -430,7 +431,11 @@ const Setup: FunctionComponent = () => {
             {dashboardUrl.split(/(?=[&?])/).map((part, index) => <span key={index} className={index === 0 ? css.urlBase : css.urlParam}>{part}</span>)}
           </a>
           <Tip content={copied ? 'Copied' : 'Copy link'}>
-            <button className={css.iconButton} aria-label='Copy link' disabled={!canOpen} type='button' onClick={copy}>{copied ? <FiCheck /> : <FiCopy />}</button>
+            <button
+              className={css.iconButton} aria-label='Copy link' disabled={!canOpen} type='button' onClick={() => {
+                copy().catch(reportError)
+              }}
+            >{copied ? <FiCheck /> : <FiCopy />}</button>
           </Tip>
         </div>
         <div className={css.actions}>

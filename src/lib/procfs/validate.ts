@@ -27,7 +27,6 @@ const fields = (value: unknown, numbers: Array<string>, strings: Array<string> =
 }
 const cpu = (value: unknown) => fields(value, ['user', 'nice', 'system', 'idle', 'iowait', 'irq', 'softirq', 'steal', 'guest'])
 
-/** Validate before putting untrusted transport data into rate calculations or React. */
 export const validateSnapshot = (value: unknown): RawSnapshot => {
   const snapshot = fields(value, ['clockTicks', 'contextSwitches', 'uptime'])
   if (Number(snapshot.clockTicks) <= 0) {
@@ -38,18 +37,20 @@ export const validateSnapshot = (value: unknown): RawSnapshot => {
   if (!cores.length) {
     fail()
   }
-  cores.forEach(cpu)
+  for (const core of cores) {
+    cpu(core)
+  }
   fields(snapshot.memory, ['total', 'free', 'available', 'buffers', 'cached', 'shared', 'reclaimable', 'dirty', 'swapTotal', 'swapFree', 'swapCached'])
   fields(snapshot.tasks, ['running', 'total'])
   const load = array(snapshot.load)
   if (load.length !== 3) {
     fail()
   }
-  for (const value of load) {
-    numeric(value)
+  for (const counter of load) {
+    numeric(counter)
   }
-  for (const value of array(snapshot.cpuFrequencies)) {
-    numeric(value)
+  for (const counter of array(snapshot.cpuFrequencies)) {
+    numeric(counter)
   }
   for (const item of array(snapshot.interfaces)) {
     fields(item, ['rxBytes', 'rxErrors', 'rxPackets', 'txBytes', 'txErrors', 'txPackets'], ['name'])
@@ -102,12 +103,16 @@ export const validateSnapshot = (value: unknown): RawSnapshot => {
         text(process[key])
       }
     }
-    if (process.isKernelThread !== undefined && typeof process.isKernelThread !== 'boolean') {
+    if (typeof process.isKernelThread !== 'boolean') {
       fail()
     }
-    array(process.cmdline).forEach(text)
+    for (const argument of array(process.cmdline)) {
+      text(argument)
+    }
   }
-  Object.values(record(snapshot.users)).forEach(text)
+  for (const user of Object.values(record(snapshot.users))) {
+    text(user)
+  }
   for (const key of ['hostname', 'cpuModel', 'bootId', 'architecture', 'kernel', 'operatingSystem']) {
     if (snapshot[key] !== undefined) {
       text(snapshot[key])

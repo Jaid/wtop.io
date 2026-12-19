@@ -18,8 +18,6 @@ export const platformSizes = (auxiliary = readFileSync('/proc/self/auxv')) => {
   }
 }
 
-// The pinned distroless/slim images provide glibc. All calls have fixed C signatures.
-// No compiler, shell, Python installation or additional executable is needed.
 const openLibc = () => dlopen('libc.so.6', {
   pidfd_open: {
     args: ['i32', 'u32'],

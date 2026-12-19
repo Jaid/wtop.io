@@ -44,13 +44,15 @@ export const ToastProvider: FunctionComponent<{children: ReactNode}> = ({childre
     return () => {
       for (const timer of timers) {
         clearTimeout(timer)
-      }; timers.clear()
+      }
+      timers.clear()
     }
   }, [])
   const api = useMemo<ToastApi>(() => {
     const schedule = (callback: () => void, delay: number) => {
       const timer = setTimeout(() => {
-        pending.current.delete(timer); callback()
+        pending.current.delete(timer)
+        callback()
       }, delay)
       pending.current.add(timer)
     }

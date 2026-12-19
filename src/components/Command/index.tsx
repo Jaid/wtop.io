@@ -8,7 +8,7 @@ import css from './style.module.sass'
 
 const Command = ({process, mode}: {
   mode: ArgvMode
-  process: ProcessRow
+  process: Pick<ProcessRow, 'argv' | 'isKernelThread' | 'name'>
 }) => {
   const argv = presentArgv(process.argv, mode)
   if (!argv) {

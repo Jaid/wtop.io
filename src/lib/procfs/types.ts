@@ -54,7 +54,7 @@ export type RawProcess = {
   cmdline: Array<string>
   comm: string
   containerId?: string
-  isKernelThread?: boolean
+  isKernelThread: boolean
   nice: number
   pid: number
   ppid: number
@@ -74,7 +74,6 @@ export type RawProcess = {
   writeBytes?: number
 }
 
-/** one sample of the complete host state, all counters cumulative where the kernel provides them cumulative */
 export type Pressure = Partial<Record<'cpu' | 'io' | 'memory', Partial<Record<'full' | 'some', {
   avg10: number
   avg60: number

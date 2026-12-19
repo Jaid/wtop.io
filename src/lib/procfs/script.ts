@@ -1,8 +1,8 @@
 import type {ArgvMode} from '#src/lib/argv.ts'
 
 import {collectorSource} from './collectorSource.ts'
+import {collectorSocket} from './protocol.ts'
 
-export const heartbeatFile = '/tmp/wtop.sock'
 export const signals = ['TERM', 'KILL', 'INT', 'HUP', 'STOP', 'CONT', 'USR1', 'USR2'] as const
 export type Signal = typeof signals[number]
 export const signalDescriptions: Record<Signal, string> = {
@@ -17,7 +17,7 @@ export const signalDescriptions: Record<Signal, string> = {
 }
 export const isSignal = (value: unknown): value is Signal => typeof value === 'string' && (signals as ReadonlyArray<string>).includes(value)
 
-type CollectorRequest = {
+export type CollectorRequest = {
   action: 'sample'
   argv: ArgvMode
 } | {
@@ -31,7 +31,7 @@ type CollectorRequest = {
 }
 
 const client = `try {
-  const response = await fetch('http://localhost/', {unix: '/tmp/wtop.sock', method: 'POST', body: process.argv.at(-1), signal: AbortSignal.timeout(25000)});
+  const response = await fetch('http://localhost/', {unix: ${JSON.stringify(collectorSocket)}, method: 'POST', body: process.argv.at(-1), signal: AbortSignal.timeout(25000)});
   if (!response.ok) throw new Error();
   await Bun.write(Bun.stdout, new Uint8Array(await response.arrayBuffer()));
 } catch { process.stderr.write('WTOP_NOT_READY'); process.exitCode = 1; }`

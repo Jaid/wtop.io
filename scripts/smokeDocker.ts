@@ -57,7 +57,8 @@ if (id) {
       await inspector.json('GET', `/containers/${id}/json`)
     } catch (error) {
       if (error instanceof DockerError && error.status === 404) {
-        removed = true; break
+        removed = true
+        break
       }
       throw error
     }

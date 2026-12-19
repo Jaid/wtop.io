@@ -13,7 +13,7 @@ export const formatNumber = (value: number, fractionDigits = 0) => {
   }
   const fixed = Math.abs(value).toFixed(fractionDigits)
   const [integerPart, fractionPart] = fixed.split('.')
-  const grouped = Math.abs(value) >= 10_000 ? integerPart.replaceAll(/\B(?=(\d{3})+(?!\d))/g, narrowSpace) : integerPart
+  const grouped = Math.abs(value) >= 10_000 ? integerPart.replaceAll(/\B(?=(?:\d{3})+(?!\d))/g, '\u{202F}') : integerPart
   const sign = value < 0 && Number(fixed) !== 0 ? '−' : ''
   return fractionPart ? `${sign}${grouped}.${fractionPart}` : `${sign}${grouped}`
 }
@@ -91,7 +91,7 @@ export const formatPercent = (value: number, fractionDigits?: number) => {
 }
 
 /**
- * Human-readable duration with the two most significant units, like “3d 4h” or “12m 5s”.
+ * Show only the two most significant units, such as “3d 4h” or “12m 5s”.
  */
 export const formatDuration = (seconds: number) => {
   if (!Number.isFinite(seconds) || seconds < 0) {
@@ -100,14 +100,14 @@ export const formatDuration = (seconds: number) => {
   const total = Math.floor(seconds)
   const days = Math.floor(total / 86_400)
   const hours = Math.floor(total % 86_400 / 3600)
-  const minutes = Math.floor(total % 3600 / 60)
-  const secs = total % 60
   if (days > 0) {
     return `${formatNumber(days)}d ${hours}h`
   }
+  const minutes = Math.floor(total % 3600 / 60)
   if (hours > 0) {
     return `${hours}h ${minutes}m`
   }
+  const secs = total % 60
   if (minutes > 0) {
     return `${minutes}m ${secs}s`
   }
@@ -155,7 +155,7 @@ export const formatTemperature = (celsius: number) => {
   if (!Number.isFinite(celsius)) {
     return '–'
   }
-  return `${formatNumber(celsius, 0)}${narrowSpace}℃`
+  return `${formatNumber(celsius)}${narrowSpace}℃`
 }
 
 export const formatFrequency = (megahertz: number) => {
@@ -165,7 +165,7 @@ export const formatFrequency = (megahertz: number) => {
   if (megahertz >= 1000) {
     return `${formatNumber(megahertz / 1000, 2)}${narrowSpace}GHz`
   }
-  return `${formatNumber(megahertz, 0)}${narrowSpace}MHz`
+  return `${formatNumber(megahertz)}${narrowSpace}MHz`
 }
 
 export const formatInterval = (milliseconds: number) => {

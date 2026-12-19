@@ -26,7 +26,7 @@ const CoreTile: FunctionComponent<{
   index: number
 }> = ({frame, index}) => {
   const core = frame.cpu.cores[index]
-  const frequency = frame.frequency.cores[index]
+  const frequency = frame.frequency.cores.at(index)
   const style = {
     '--load': `${core.total}%`,
     '--load-color': loadColor(core.total),

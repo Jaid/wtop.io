@@ -17,10 +17,7 @@ type AncestryRecord = {
 /**
  * Tracks parent identities across samples.
  *
- * "orphan" means Wtop has evidence that a process lost or changed a non-init
- * parent. "detached" is deliberately narrower: Wtop first saw the process
- * essentially from birth already parented only by init and never observed a
- * different parent.
+ * A lost or changed parent is evidence of orphaning. Only processes observed from birth as direct children of init qualify as detached.
  */
 export class ProcessAncestry {
   private readonly records = new Map<string, AncestryRecord>
@@ -70,7 +67,7 @@ export class ProcessAncestry {
         this.records.set(row.key, record)
       } else {
         const previousParent = record.currentParent
-        if (previousParent && (!parent || parent.key !== previousParent.key)) {
+        if (previousParent && parent?.key !== previousParent.key) {
           record.orphaned = true
           record.formerParent ??= previousParent
         }

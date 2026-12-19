@@ -64,6 +64,7 @@ export const demuxDockerStream = (bytes: Uint8Array): DemuxedStreams => {
   }
 }
 export const gunzip = async (bytes: Uint8Array) => {
-  const stream = new Blob([bytes as Uint8Array<ArrayBuffer>]).stream().pipeThrough(new DecompressionStream('gzip'))
+  const compressed = new Blob([bytes as Uint8Array<ArrayBuffer>])
+  const stream = compressed.stream().pipeThrough(new DecompressionStream('gzip'))
   return readResponse(new Response(stream), maxExpandedBytes)
 }

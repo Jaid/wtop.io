@@ -14,13 +14,13 @@ type Props = {
   label?: string
   /** fixed upper bound, defaults to the data maximum */
   max?: number
-  times?: ReadonlyArray<number>
+  times: ReadonlyArray<number>
   values: ReadonlyArray<number>
 }
 
 const width = 200
 const height = 40
-const Sparkline: FunctionComponent<Props> = ({color, max, values: liveValues, times: liveTimes = [], label = 'History', format = formatNumber}) => {
+const Sparkline: FunctionComponent<Props> = ({color, max, values: liveValues, times: liveTimes, label = 'History', format = formatNumber}) => {
   const inspection = useChartInspection({
     values: liveValues,
     times: liveTimes,
@@ -53,7 +53,8 @@ const Sparkline: FunctionComponent<Props> = ({color, max, values: liveValues, ti
   }
   for (const [index, value] of values.entries()) {
     if (!Number.isFinite(value)) {
-      flush(); continue
+      flush()
+      continue
     }
     const x = index * step
     if (!points.length) {
@@ -64,7 +65,7 @@ const Sparkline: FunctionComponent<Props> = ({color, max, values: liveValues, ti
   }
   flush()
   const cursor = inspection.cursor
-  const index = cursor ? nearestSample(times, cursor.time) : -1
+  const sampleIndex = cursor ? nearestSample(times, cursor.time) : -1
   const start = times[0]
   const end = times.at(-1) ?? start
   const lineX = cursor && end > start ? (cursor.time - start) / (end - start) * width : -1
@@ -83,7 +84,7 @@ const Sparkline: FunctionComponent<Props> = ({color, max, values: liveValues, ti
     onPointerLeave: inspection.leave,
   } : {}
   return <div className={css.wrapper}>
-    <svg className={css.sparkline} data-frozen={Boolean(cursor) || undefined} data-hover-time={cursor?.time} preserveAspectRatio='none' viewBox={`0 0 ${width} ${height}`} {...handlers}>
+    <svg className={css.sparkline} data-frozen={Boolean(cursor) || undefined} data-hover-time={cursor?.time} data-sparkline preserveAspectRatio='none' viewBox={`0 0 ${width} ${height}`} {...handlers}>
       <defs>
         <linearGradient id={gradientId} x1='0' x2='0' y1='0' y2='1'>
           <stop offset='0' stopColor={color} stopOpacity='0.4' />
@@ -97,7 +98,7 @@ const Sparkline: FunctionComponent<Props> = ({color, max, values: liveValues, ti
       {lineX >= 0 && lineX <= width && <line opacity={0.6} stroke='currentColor' strokeWidth={1} vectorEffect='non-scaling-stroke' x1={lineX} x2={lineX} y1={0} y2={height} />}
     </svg>
     {cursor && <span className={css.readout} aria-label={label} data-graph-tooltip data-hover-time={cursor.time} role='tooltip'>
-      {format(values[index])}<time>{formatClock(new Date(cursor.time))}</time>
+      {format(values[sampleIndex])}<time>{formatClock(new Date(cursor.time))}</time>
     </span>}
   </div>
 }

@@ -3,7 +3,6 @@ import {useLayoutEffect, useRef} from 'react'
 import {useDashboardSettings} from '#src/lib/dashboardSettings.ts'
 import {PeakHold} from '#src/lib/PeakHold.ts'
 
-/** A translucent, independently expiring trace underneath a live bar. */
 const PeakTrace = ({value, color, offset = 0, vertical = false, className}: {
   className?: string
   color: string
@@ -24,15 +23,18 @@ const PeakTrace = ({value, color, offset = 0, vertical = false, className}: {
     if (!node) {
       return
     }
-    const now = performance.now()
     if (linger === 0) {
-      node.style.width = '0%'; node.style.height = '0%'; node.dataset.peak = '0'
-      holder.current = null; previous.current = null
+      node.style.width = '0%'
+      node.style.height = '0%'
+      node.dataset.peak = '0'
+      holder.current = null
+      previous.current = null
       return
     }
     if (holder.current?.holdMs !== linger * 1000) {
       holder.current = new PeakHold(linger * 1000)
     }
+    const now = performance.now()
     const hold = holder.current
     if (previous.current) {
       hold.add({

@@ -50,14 +50,12 @@ const hintForStatus = (status: number, method: string, path: string, hasBearer: 
   if (status === 403) {
     return `The endpoint forbids ${method} ${path.replaceAll(/\/[\da-f]{12,}/g, '/…')}. If you use a Docker socket proxy, allow POST, CONTAINERS, EXEC and IMAGES.`
   }
-  if (status === 502 || status === 503 || status === 504) {
+  if ([502, 503, 504].includes(status)) {
     return 'The reverse proxy could not reach the Docker daemon.'
   }
 }
+const decoder = new TextDecoder
 
-/**
- * Minimal Docker Engine API client for browsers, built on `fetch`.
- */
 export class DockerClient {
   readonly options: DockerClientOptions
   constructor(options: DockerClientOptions) {
@@ -72,7 +70,7 @@ export class DockerClient {
   }
   async json<T>(method: string, path: string, options?: DockerRequestOptions) {
     const response = await this.request(method, path, options)
-    const text = (new TextDecoder).decode(await readResponse(response))
+    const text = decoder.decode(await readResponse(response))
     if (!text) {
       return undefined as T
     }

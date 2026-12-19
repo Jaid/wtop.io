@@ -4,7 +4,7 @@ import type {ContainerInfo} from '#src/lib/source/base/DataSource.ts'
 export type ProcessRow = {
   /** seconds since the process started */
   age: number
-  /** raw argv, before applying the privacy mode */
+  /** argv as supplied by the source; live arguments already reflect the collector privacy mode */
   argv: Array<string>
   container?: ContainerInfo
   /** percentage of one core, like top */

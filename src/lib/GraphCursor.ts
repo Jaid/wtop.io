@@ -5,7 +5,7 @@ export type GraphCursorState = {
   time: number
 }
 
-/** One time-domain cursor per dashboard. No pixel coordinates are shared across graphs. */
+/** Graphs share a timestamp so the cursor stays aligned across different plot widths. */
 export class GraphCursor {
   clear = () => {
     if (!this.state) {

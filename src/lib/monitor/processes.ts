@@ -157,9 +157,6 @@ const displayCommand = (row: ProcessRow, mode: ArgvMode) => {
   return joinArgv(argv)
 }
 
-/**
- * Applies visibility toggles, filter and sort order, optionally as a process tree.
- */
 export const buildDisplayRows = (processes: ReadonlyArray<ProcessRow>, options: ListOptions): Array<DisplayRow> => {
   const requestedTags = new Set(options.filter.toLowerCase().split(/\s+/).filter(term => term.startsWith('tag:')).map(term => term.slice(4)))
   const visible = processes.filter(row => (options.showKernel || requestedTags.has('kernel') || !row.isKernelThread) && (options.showAgent || requestedTags.has('self') || !row.isAgent))

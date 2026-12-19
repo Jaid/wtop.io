@@ -1,5 +1,5 @@
 /**
- * Small seeded PRNG (mulberry32) so the demo is reproducible in tests while still looking organic.
+ * Mulberry32 makes the simulated workload reproducible from a seed.
  */
 export class Random {
   state: number

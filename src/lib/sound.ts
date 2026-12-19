@@ -95,7 +95,7 @@ const effects: Record<SoundName, Array<Note>> = {
 let context: AudioContext | undefined
 
 /**
- * Plays a tiny synthesized sound effect. No assets are needed and nothing plays until the page received a user gesture.
+ * The browser may suspend audio until the user interacts with the dashboard.
  */
 export const playSound = (name: SoundName, mode: SoundMode = 'all') => {
   if (!shouldPlaySound(mode, name)) {

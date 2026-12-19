@@ -29,9 +29,6 @@ export const rgba = (color: string, alpha: number) => {
   return `rgb(${r} ${g} ${b} / ${alpha})`
 }
 
-/**
- * Traffic light color for a utilization between 0 and 100, as oklch so it works in CSS and canvas.
- */
 export const loadColor = (percent: number, lightness = 78) => {
   const clamped = Math.min(100, Math.max(0, percent))
   // 150 (green) → 85 (yellow) → 25 (red)

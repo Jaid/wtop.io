@@ -42,7 +42,7 @@ export const guessTargetAddressSpace = (host: string): TargetAddressSpace | unde
 /**
  * The declaration is only needed (and only worth the risk of a mismatch) when a secure page talks to an insecure private endpoint.
  */
-export const shouldDeclareAddressSpace = (targetProtocol: string, pageProtocol = globalThis.location?.protocol) => pageProtocol === 'https:' && targetProtocol === 'http'
+export const shouldDeclareAddressSpace = (targetProtocol: string, pageProtocol = typeof location === 'undefined' ? undefined : location.protocol) => pageProtocol === 'https:' && targetProtocol === 'http'
 
 export const resolveTargetAddressSpace = (settings: {
   addressSpace: 'auto' | 'local' | 'loopback' | 'public'

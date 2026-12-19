@@ -32,7 +32,7 @@ type Props = {
   dateFormat?: DateFormat
   destructive: boolean
   filter: string
-  filterButtons?: ReadonlyArray<string>
+  filterButtons: ReadonlyArray<string>
   filterRef: RefObject<HTMLInputElement | null>
   frame: Frame
   history: History
@@ -154,10 +154,10 @@ const columns: Array<Column> = [
     width: '96px',
     align: 'right',
     render: ({process}) => {
-      const total = (process.readRate ?? 0) + (process.writeRate ?? 0)
       if (process.readRate === undefined && process.writeRate === undefined) {
         return <span className={css.faint}>–</span>
       }
+      const total = (process.readRate ?? 0) + (process.writeRate ?? 0)
       return <Tip className={clsx(total < 1 && css.faint)} content={<TooltipTable rows={[['read', formatRate(process.readRate ?? 0)], ['write', formatRate(process.writeRate ?? 0)]]} title='Disk I/O' />}>
         {Math.round(total) === 0 ? '' : formatRate(total)}
       </Tip>
@@ -253,7 +253,7 @@ const useElementWidth = (ref: RefObject<HTMLElement | null>) => {
 const ProcessPanel: FunctionComponent<Props> = props => {
   const {interactive} = useDashboardSettings()
   const HeaderCell = interactive ? 'button' : 'span'
-  const {filterButtons = [], columns: selectedColumns = defaultColumns, dateFormat = 'technical', argvMode, destructive, filter, filterRef, frame, history, onFilterChange, onSignal, onSortChange, onToggle, sampleCount, showAgent, showKernel, sort, tree, reverse, onReverse} = props
+  const {filterButtons, columns: selectedColumns = defaultColumns, dateFormat = 'technical', argvMode, destructive, filter, filterRef, frame, history, onFilterChange, onSignal, onSortChange, onToggle, sampleCount, showAgent, showKernel, sort, tree, reverse, onReverse} = props
   const initialDirection = defaultDirection(sort)
   const direction = reverse ? (initialDirection === 'asc' ? 'desc' : 'asc') : initialDirection
   const [selectedKey, setSelectedKey] = useState<string>()
@@ -354,7 +354,7 @@ const ProcessPanel: FunctionComponent<Props> = props => {
     }
   }
   const onKeyDown = (event: ReactKeyboardEvent) => {
-    if (event.key === 'ArrowDown' || event.key === 'ArrowUp' || event.key === 'PageDown' || event.key === 'PageUp' || event.key === 'Home' || event.key === 'End') {
+    if (['ArrowDown', 'ArrowUp', 'End', 'Home', 'PageDown', 'PageUp'].includes(event.key)) {
       event.preventDefault()
       const page = Math.max(1, Math.floor(viewportHeight / rowHeight) - 1)
       let index = selectedIndex
@@ -371,7 +371,7 @@ const ProcessPanel: FunctionComponent<Props> = props => {
       } else {
         index = rows.length - 1
       }
-      const row = rows[index]
+      const row = rows.at(index)
       if (row) {
         select(row.process.key)
         scrollToIndex(index)
@@ -380,7 +380,7 @@ const ProcessPanel: FunctionComponent<Props> = props => {
       event.stopPropagation()
       select(undefined)
     } else if ((event.key === 'ArrowLeft' || event.key === 'ArrowRight') && tree && selectedKey) {
-      const row = rows[selectedIndex]
+      const row = selectedIndex >= 0 ? rows.at(selectedIndex) : undefined
       if (row?.hasChildren || collapsed.has(selectedKey)) {
         event.preventDefault()
         setCollapsed(current => {
@@ -486,16 +486,19 @@ const ProcessPanel: FunctionComponent<Props> = props => {
           '--template': template,
           '--table-width': `${minimumWidth}px`,
         } as CSSProperties} ref={tableRef} onPointerCancel={interactive ? () => {
-          setOrderHeld(false); setLocked(undefined)
+          setOrderHeld(false)
+          setLocked(undefined)
         } : undefined} onPointerEnter={interactive ? event => {
           if (event.pointerType !== 'touch') {
-            setOrderHeld(true); setLocked({
+            setOrderHeld(true)
+            setLocked({
               signature,
               rows: sortedRows,
             })
           }
         } : undefined} onPointerLeave={interactive ? () => {
-          setOrderHeld(false); setLocked(undefined)
+          setOrderHeld(false)
+          setLocked(undefined)
         } : undefined}
       >
         <div className={css.headerRow} role='row' ref={headerRef}>
@@ -521,7 +524,8 @@ const ProcessPanel: FunctionComponent<Props> = props => {
           ref={scrollRef}
           onKeyDown={interactive ? onKeyDown : undefined}
           onScroll={interactive ? event => {
-            setScrollTop(event.currentTarget.scrollTop); if (headerRef.current) {
+            setScrollTop(event.currentTarget.scrollTop)
+            if (headerRef.current) {
               headerRef.current.style.transform = `translateX(${-event.currentTarget.scrollLeft}px)`
             }
           } : undefined}

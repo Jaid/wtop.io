@@ -53,13 +53,17 @@ export const commandTokens = (argv: ReadonlyArray<string>, kernelName?: string):
       }
       add('executable', argument.slice(slash + 1))
     } else if (!positional && argument === '--') {
-      add('operator', argument); positional = true
+      add('operator', argument)
+      positional = true
     } else if (!positional && /^--?[A-Za-z]/.test(argument)) {
       const equals = argument.indexOf('=')
       if (equals !== -1) {
-        add('flag', argument.slice(0, equals)); add('operator', '='); add('value', argument.slice(equals + 1))
+        add('flag', argument.slice(0, equals))
+        add('operator', '=')
+        add('value', argument.slice(equals + 1))
       } else if (!argument.startsWith('--') && argument.length > 2) {
-        add('flag', argument.slice(0, 2)); add('value', argument.slice(2))
+        add('flag', argument.slice(0, 2))
+        add('value', argument.slice(2))
       } else {
         add('flag', argument)
       }

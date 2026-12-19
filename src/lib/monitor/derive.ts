@@ -2,7 +2,7 @@ import type {CpuTimes, RawProcess, SensorReading} from '#src/lib/procfs/types.ts
 import type {ContainerInfo, Sample} from '#src/lib/source/base/DataSource.ts'
 import type {ContainerFrame, CpuBreakdown, DiskRates, Frame, InterfaceRates, ProcessRow} from './types.ts'
 
-import {heartbeatFile} from '#src/lib/procfs/script.ts'
+import {collectorSocket} from '#src/lib/procfs/protocol.ts'
 
 import {processWeight} from './tags.ts'
 
@@ -11,7 +11,7 @@ const clampDelta = (current: number, previous: number | undefined) => {
   if (previous === undefined) {
     return 0
   }
-  // counters reset when devices are recreated, so negative deltas mean “unknown”
+  // Treat a reset counter as zero activity for this interval.
   return Math.max(0, current - previous)
 }
 const sumTimes = (times: CpuTimes) => times.user + times.nice + times.system + times.idle + times.iowait + times.irq + times.softirq + times.steal
@@ -69,7 +69,7 @@ const pickSensor = (sensors: Array<SensorReading>, rules: Array<[RegExp, RegExp]
 }
 
 /**
- * Finds the processes of wtop’s own agent: by container ID, or by the heartbeat marker in the command line plus all descendants (for agents running in a private cgroup namespace).
+ * Finds the processes of wtop’s own agent: by container ID, or by the socket path in the command line plus all descendants (for agents running in a private cgroup namespace).
  */
 export const findAgentPids = (processes: ReadonlyArray<RawProcess>, agentContainerId?: string) => {
   const agent = new Set<number>
@@ -81,7 +81,7 @@ export const findAgentPids = (processes: ReadonlyArray<RawProcess>, agentContain
   }
   const queue: Array<number> = []
   for (const process of processes) {
-    if (agentContainerId && process.containerId === agentContainerId || process.cmdline[0]?.split('/').at(-1) === 'bun' && process.cmdline.some(argument => argument.includes(heartbeatFile))) {
+    if (agentContainerId && process.containerId === agentContainerId || process.cmdline[0]?.split('/').at(-1) === 'bun' && process.cmdline.some(argument => argument.includes(collectorSocket))) {
       queue.push(process.pid)
     }
   }
@@ -100,9 +100,6 @@ export type DeriveOptions = {
   agentContainerId?: string
 }
 
-/**
- * Turns two consecutive samples into rates, percentages and presentable process rows.
- */
 export const deriveFrame = (previous: Sample | undefined, current: Sample, options: DeriveOptions = {}): Frame => {
   const snapshot = current.snapshot
   const before = previous?.snapshot
@@ -111,7 +108,7 @@ export const deriveFrame = (previous: Sample | undefined, current: Sample, optio
   const cpu = cpuBreakdown(snapshot.cpu, before?.cpu)
   const cores = snapshot.cpus.map((times, index) => cpuBreakdown(times, before?.cpus[index]))
   const memory = snapshot.memory
-  const used = Math.max(0, memory.total - (memory.available || memory.free + memory.buffers + memory.cached))
+  const used = Math.max(0, memory.total - memory.available)
   const swapUsed = Math.max(0, memory.swapTotal - memory.swapFree)
   const previousInterfaces = new Map(before?.interfaces.map(counters => [counters.name, counters]))
   const interfaces: Array<InterfaceRates> = snapshot.interfaces.map(counters => {
@@ -174,7 +171,6 @@ export const deriveFrame = (previous: Sample | undefined, current: Sample, optio
         status: '',
       }
     }
-    const isKernelThread = process.isKernelThread ?? (process.pid === 2 || process.ppid === 2 && process.cmdline.length === 0)
     return {
       key,
       startTicks: process.startTicks,
@@ -199,7 +195,7 @@ export const deriveFrame = (previous: Sample | undefined, current: Sample, optio
       argv: process.cmdline,
       container,
       isAgent: agentPids.has(process.pid),
-      isKernelThread,
+      isKernelThread: process.isKernelThread,
     }
   })
   for (const row of processes) {
@@ -233,9 +229,9 @@ export const deriveFrame = (previous: Sample | undefined, current: Sample, optio
     total.write += process.writeRate ?? 0
     grouped.set(container.id, total)
   }
-  const aggregateDevices = devices.filter(device => snapshot.disks.find(disk => disk.name === device.name)?.aggregate !== false)
+  const aggregateDevices = devices.filter((_, index) => snapshot.disks[index].aggregate !== false)
   return {
-    containers: [...grouped.values()].toSorted((a, b) => a.name.localeCompare(b.name)),
+    containers: grouped.values().toArray().toSorted((a, b) => a.name.localeCompare(b.name)),
     fans: snapshot.fans ?? [],
     pressure: snapshot.pressure ?? {},
     receivedAt: current.receivedAt,

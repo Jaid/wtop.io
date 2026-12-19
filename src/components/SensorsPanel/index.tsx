@@ -35,19 +35,13 @@ const chipNames: Record<string, string> = {
 }
 /** one representative reading per chip instance keeps the list short */
 const groupSensors = (sensors: Array<SensorReading>) => {
-  const groups = new Map<string, Array<SensorReading>>
-  for (const sensor of sensors) {
-    const key = sensor.id ?? sensor.chip
-    const list = groups.get(key) ?? []
-    list.push(sensor)
-    groups.set(key, list)
-  }
-  return [...groups].map(([chip, readings]) => ({
+  const groups = Map.groupBy(sensors, sensor => sensor.id ?? sensor.chip)
+  return groups.entries().map(([chip, readings]) => ({
     chip,
     name: chipNames[readings[0].chip] ?? readings[0].chip,
     readings,
     max: Math.max(...readings.map(reading => reading.celsius)),
-  })).toSorted((a, b) => b.max - a.max)
+  })).toArray().toSorted((a, b) => b.max - a.max)
 }
 const GpuRow: FunctionComponent<{gpu: GpuState}> = ({gpu}) => <Tip
   className={css.gpu} content={<TooltipTable

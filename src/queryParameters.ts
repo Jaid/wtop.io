@@ -50,7 +50,7 @@ const apiPath = (value: unknown) => {
 }
 const bearerToken = (value: unknown) => {
   const token = trimmed(value)
-  if (!/^[\x21-\x7E]*$/.test(token)) {
+  if (!/^[\u{21}-\u{7E}]*$/u.test(token)) {
     throw new TypeError('Bearer tokens must not contain whitespace or control characters.')
   }
   return token
@@ -67,9 +67,7 @@ export const defaults = {
   panels: defaultPanels,
   columns: defaultColumns,
   dateFormat: 'technical' as DateFormat,
-  /** Docker daemon port */
   port: 2375,
-  /** Docker daemon protocol */
   protocol: 'http' as 'http' | 'https',
   /** path prefix of the Docker Engine API, for reverse proxies that serve it below a sub path */
   path: '',
@@ -82,32 +80,26 @@ export const defaults = {
   lifetime: 120,
   /** `'censored'` to censor all argv values (like “--host=•••••••••• --port ••••”), `'hidden'` to fully omit argv from the dashboard */
   argv: 'full' as ArgvMode,
-  /** whether to expose destructive actions (like killing processes) in the interface instead of just being a read-only dashboard */
   destructive: false,
-  /** Seconds that a translucent recent peak persists. Zero disables peak traces. */
+  /** A zero-second linger disables peak traces. */
   linger: 5,
   /** View-only dashboards keep sampling without mouse or keyboard controls. */
   interactive: true,
-  /** Alerts only, all effects including menu actions, or silence. */
+  /** The all setting includes menu actions. */
   sound: 'off' as SoundMode,
-  /** Repeated Label:filter entries; explicit empty disables the default buttons. */
+  /** Repeat Label:filter entries to define the buttons. An empty value disables them. */
   filter_button: ['Kernel:tag:kernel', 'Agent:tag:self'],
-  /** whether to list kernel threads */
   kernel: false,
   /** whether to list the processes of wtop’s own agent container */
   agent: false,
-  /** whether to show processes as a tree */
   tree: false,
-  /** initial sort column of the process list */
   sort: 'cpu' as SortKey,
-  /** initial filter of the process list */
   filter: '',
   reverse: false,
   addressSpace: 'auto' as 'auto' | 'local' | 'loopback' | 'public',
 }
 
 export type QueryParameters = typeof defaults & {
-  /** Bearer authentication token */
   bearer?: string
   /** Docker daemon host name or IP address */
   host?: string
@@ -164,7 +156,7 @@ export const readQueryParameters = (href: string): ReadResult => {
   const errors: ReadResult['errors'] = {}
   try {
     raw = readPermalink(href)
-    const query = new URL(href).searchParams
+    const {searchParams: query} = new URL(href)
     if (query.has('filter_button')) {
       raw.filter_button = query.getAll('filter_button')
     }
@@ -177,7 +169,7 @@ export const readQueryParameters = (href: string): ReadResult => {
   }
   for (const key of parameterKeys) {
     const value = raw[key]
-    if (value === undefined || value === null || value === '') {
+    if (value === undefined || value === null || typeof value === 'string' && !value.length) {
       continue
     }
     try {
@@ -236,11 +228,11 @@ export const getApiBaseUrl = (values: Pick<QueryParameters, 'host' | 'path' | 'p
 }
 
 /** stable identifier of a Docker endpoint, used as key for saved Bearer tokens */
-export const getEndpointKey = (values: Pick<QueryParameters, 'host' | 'path' | 'port' | 'protocol'>) => (() => {
+export const getEndpointKey = (values: Pick<QueryParameters, 'host' | 'path' | 'port' | 'protocol'>) => {
   const base = getApiBaseUrl(values)
   if (!base) {
     return
   }
   const url = new URL(base)
   return url.origin + (url.pathname === '/' ? '' : url.pathname)
-})()
+}

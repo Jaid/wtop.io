@@ -24,9 +24,9 @@ export type HistoryView = {
  * Published snapshots never mutate. React Compiler and held graphs can safely retain them.
  */
 export class History {
-  capacity: number
+  readonly capacity: number
   frameCount = 0
-  processCapacity: number
+  readonly processCapacity: number
   readonly processes = new Map<string, ProcessHistory>
   readonly series = new Map<string, Array<number>>
   times: Array<number> = []
@@ -115,17 +115,6 @@ export class History {
     for (const [name, array] of this.series) {
       const value = values[name]
       this.series.set(name, append(array, value === undefined ? Number.NaN : value, this.capacity))
-    }
-  }
-  resize(capacity: number) {
-    this.capacity = Math.max(2, capacity)
-    if (this.times.length > this.capacity) {
-      const excess = this.times.length - this.capacity
-      this.times = this.times.slice(excess)
-      this.view = undefined
-      for (const [name, array] of this.series) {
-        this.series.set(name, array.slice(excess))
-      }
     }
   }
 }
