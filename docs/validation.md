@@ -1,8 +1,56 @@
-# dashboard session and chart validation
+# Validation – 2026-11-23
+
+Validated on Windows with Bun 1.4.5, Chromium and a Linux Docker daemon. The frozen lockfile installed without changes, and Bun reported no outdated direct dependencies.
+
+| Check | Result |
+| --- | --- |
+| Embedded collector freshness, Bun type checking and Knip | Passed |
+| ESLint | Zero warnings and errors; CI now enforces this |
+| Unit, DOM and production browser suites | 98, 13 and 39 tests passed |
+| Linux collector suite | 15 tests passed in the pinned distroless image, including the bundled server and socket client |
+| Deployment example | Compose configuration and the Caddyfile validated |
+
+The browser suite checks theme contrast rather than exact colors. It verifies graph freezing across live samples without inspecting React internals. The optional live-host smoke check was not run for this update.
+
+---
+
+# Bun 1.4.4 and dependency update validation
+
+Validated on 2026-11-10 using Bun 1.4.4. The default collector image moved from oven/bun:1.4.2-distroless to oven/bun:1.4.4-distroless; CI, Cloudflare Pages and the documented requirements now pin Bun 1.4.4. The wire protocol and host proxy configuration did not change.
+
+## checks on 2026-11-10
+
+| Check | Result |
+| --- | --- |
+| Frozen-lockfile dependency installation | Passed; lockfile unchanged |
+| Embedded collector freshness | Passed; 44,814-byte bundle including msgpackr 2.1.4 |
+| TypeScript, including unused locals | Passed |
+| Knip dependency/export analysis | Passed |
+| Shared Jaid ESLint configuration | Exit 0; zero errors; 253 advisory warnings |
+| Unit tests | 100 passed |
+| Isolated DOM tests | 18 passed |
+| Production-browser tests | 40 passed; 120 of 120 in three further full runs |
+| Bun Linux collector tests in the actual distroless image | 16 passed |
+| Total automated tests | 174 passed |
+| Production build | Passed |
+
+The project now declares its own browser targets in .browserslistrc (Chrome and Chrome for Android 155 or newer). Previously it inherited a Node-inclusive configuration from a parent directory on the development machine, and node-releases 2.0.63 lists a Node 27 alpha that Browserslist cannot parse back, which broke the production CSS minification. CI builds used the Browserslist defaults and did not see this.
+
+Three pre-existing browser-test races were fixed; each reproduced at a similar rate on the previous dependency set. The heavy filter test waited on an empty row list that trivially satisfied its condition before the demo's first load burst. The graph-freeze tests compared pixels of accelerated canvases, which Chrome demotes to software rendering after a readback; identical draw commands then produced different antialiasing. The browser now launches without accelerated 2D canvas. The zero-linger test read computed styles from element handles that live process rows could detach between two protocol calls; it now queries and reads in one evaluation.
+
+## real-host lifecycle check
+
+The authorized Docker endpoint 10.0.0.22 pulled oven/bun:1.4.4-distroless on demand. Two clients shared one collector, read two snapshots with command lines omitted (8 logical CPUs, 414 processes, four local filesystems), and the collector was removed automatically after its ten-second idle lease. No real host process was signaled.
+
+---
+
+# previous dashboard session and chart validation
+
+The following checks describe the preceding dashboard update, not this dependency update.
 
 Validated on 2026-09-30 using Bun 1.4.2. This update did not change the collector image, wire protocol or host proxy configuration.
 
-## current checks
+## checks
 
 | Check | Result |
 | --- | --- |

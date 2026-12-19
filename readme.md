@@ -95,4 +95,4 @@ Unit tests cover query validation, endpoint-scoped credentials, Docker framing a
 
 ## license
 
-MIT. Repository history, package identity and license were retained during the migration from Mage. No candidate run directories, credentials or captured host snapshots are part of this repository.
+[MIT](license.txt).
