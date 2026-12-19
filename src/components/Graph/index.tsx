@@ -235,12 +235,9 @@ const Graph: FunctionComponent<Props> = props => {
           context.lineWidth = entry.width ?? 1.5
           context.lineJoin = 'round'
           context.beginPath()
-          for (const [index, [x, y]] of points.entries()) {
-            if (index === 0) {
-              context.moveTo(x, y)
-            } else {
-              context.lineTo(x, y)
-            }
+          context.moveTo(...points[0])
+          for (const point of points.slice(1)) {
+            context.lineTo(...point)
           }
           context.stroke()
         }

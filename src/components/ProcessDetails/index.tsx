@@ -57,11 +57,9 @@ const SignalButton: FunctionComponent<{
     }
     setArmed(false)
     setPending(true)
-    try {
-      await onSend()
-    } catch {} finally {
-      setPending(false)
-    }
+    // The monitor reports failures as toasts.
+    await onSend().catch(() => {})
+    setPending(false)
   }
   return <Tip content={<TooltipTable rows={[['signal', `SIG${signal}`], ['effect', signalDescriptions[signal]]]} title={label} />}>
     <button

@@ -1,7 +1,6 @@
 import type {ConfigEnv, UserConfig} from 'vite'
 
-import babelPlugin from '@rolldown/plugin-babel'
-import reactPlugin, {reactCompilerPreset} from '@vitejs/plugin-react'
+import reactPlugin from '@vitejs/plugin-react'
 import postcssAutoprefixer from 'autoprefixer'
 import cssnano from 'cssnano-preset-advanced'
 import {defineConfig, mergeConfig} from 'vite'
@@ -12,7 +11,7 @@ const common: UserConfig = {
   build: {target: 'esnext'},
   resolve: {dedupe: ['react', 'react-dom']},
   // titlebar applies while the page owns the window's title bar, see https://developer.mozilla.org/docs/Web/API/Window_Controls_Overlay_API
-  plugins: [titlePlugin(), reactPlugin(), babelPlugin({presets: [reactCompilerPreset()]}), mediaMixinsPlugin({additionalMixins: {titlebar: '(display-mode: window-controls-overlay)'}})],
+  plugins: [titlePlugin(), reactPlugin({compiler: true}), mediaMixinsPlugin({additionalMixins: {titlebar: '(display-mode: window-controls-overlay)'}})],
   css: {postcss: {plugins: [postcssAutoprefixer]}},
 }
 const development = (context: ConfigEnv): UserConfig => ({build: {outDir: `out/build/${context.mode}`}})

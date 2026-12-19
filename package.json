@@ -29,7 +29,7 @@
     "dev": "bun run vite",
     "generate": "bun scripts/embedCollector.ts",
     "lint": "bun run generate --check && bun run typecheck && bun run check:unused && bun run lint:style",
-    "lint:style": "bun --bun node_modules/eslint/bin/eslint.js . --max-warnings 0",
+    "lint:style": "bunx --bun eslint . --max-warnings 0",
     "preview": "bun run vite preview",
     "smoke:docker": "bun scripts/smokeDocker.ts",
     "test": "bun run test:unit && bun run test:dom",
@@ -39,7 +39,7 @@
     "test:unit": "bun test --max-concurrency 1 ./test/unit",
     "typecheck": "bun check --noUnusedLocals",
     "validate": "bun run lint && bun run test && bun run test:browser",
-    "vite": "bun node_modules/vite/dist/node/cli.js --configLoader runner"
+    "vite": "bunx --bun vite --configLoader native"
   },
   "dependencies": {
     "antimono": "0.1.0",
@@ -55,11 +55,11 @@
   },
   "devDependencies": {
     "autoprefixer": "10.7.1",
-    "babel-plugin-react-compiler": "1.0.0",
     "cssnano-preset-advanced": "10.0.0",
     "eslint": "10.17.0",
     "eslint-config-jaid": "39.0.1",
     "knip": "6.56.2",
+    "oxc-transform-react": "0.163.0",
     "puppeteer-core": "26.3.0",
     "sass-embedded": "2.1.0",
     "tsconfig-jaid-react": "16.0.0",
@@ -67,9 +67,7 @@
     "vite": "8.4.4",
     "vite-plugin-media-mixins": "0.10.0",
     "vite-plugin-title": "0.6.0",
-    "@babel/core": "8.1.9",
     "@happy-dom/global-registrator": "21.0.4",
-    "@rolldown/plugin-babel": "0.3.2",
     "@testing-library/dom": "10.4.2",
     "@testing-library/react": "16.3.3",
     "@vitejs/plugin-react": "6.3.1",
