@@ -1,3 +1,19 @@
+# Validation – 2026-12-19
+
+Validated on Windows with Bun 1.5.0 and Chrome 159. The collector suite ran on the NAS Docker daemon in oven/bun:1.5.0-distroless.
+
+| Check | Result |
+| --- | --- |
+| Embedded collector freshness, Bun type checking, Knip and ESLint | Passed with zero warnings |
+| Unit and DOM suites, now one isolated `bun test` run | 108 tests passed |
+| Production browser suite | 39 tests passed |
+| Linux collector suite | 15 tests passed |
+| Deployment example | Compose configuration validated with socket-proxy 3.4.9 |
+
+React Compiler now runs natively through plugin-react and oxc-transform-react instead of Babel. It compiles every component, including Graph and the signal buttons, which Babel skipped, so main.js grew from 226 to 249 kb. The DOM suite uses Bun’s built-in Happy DOM environment instead of a separately preloaded global registrator.
+
+---
+
 # Validation – 2026-11-23
 
 Validated on Windows with Bun 1.4.5, Chromium and a Linux Docker daemon. The frozen lockfile installed without changes, and Bun reported no outdated direct dependencies.

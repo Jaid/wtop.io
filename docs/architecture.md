@@ -20,7 +20,7 @@ Normal reads start on absolute epoch-millisecond boundaries: `floor(now / interv
 
 Hovering the process table captures its row slots, not its data. Existing rows receive new values without reordering; newly discovered processes are deferred until pointer leave, and departed identities retain marked, non-actionable placeholders. Explicit sort/filter/tree changes establish a new order. Identity includes start ticks, so recycled PIDs do not replace a held row.
 
-History publishes a cached immutable HistoryView per sample. Time, series and process-history arrays are replaced instead of mutated; this makes new samples visible to compiled React components and keeps previously published views stable. The original mutable arrays could trap newly mounted container sparklines in their first collecting state.
+History publishes a cached immutable HistoryView per sample. Time, series and process-history arrays are replaced instead of mutated; this makes new samples visible to compiled React components and keeps previously published views stable.
 
 One GraphCursor belongs to each dashboard. Hovering any canvas or sparkline freezes every chart at the current session epoch. A common absolute timestamp, not a shared pixel coordinate, drives crosshairs and individual readouts. Canvas windows align to the held end time; sparklines use their real sample timestamps. Missing history shows an unavailable value instead of extrapolation. Pointer leave/cancel, source unmount, window blur and visibility changes clear the inspection. Collection and table values continue.
 
