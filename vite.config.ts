@@ -11,7 +11,8 @@ import titlePlugin from 'vite-plugin-title'
 const common: UserConfig = {
   build: {target: 'esnext'},
   resolve: {dedupe: ['react', 'react-dom']},
-  plugins: [titlePlugin(), reactPlugin(), babelPlugin({presets: [reactCompilerPreset()]}), mediaMixinsPlugin()],
+  // titlebar applies while the page owns the window's title bar, see https://developer.mozilla.org/docs/Web/API/Window_Controls_Overlay_API
+  plugins: [titlePlugin(), reactPlugin(), babelPlugin({presets: [reactCompilerPreset()]}), mediaMixinsPlugin({additionalMixins: {titlebar: '(display-mode: window-controls-overlay)'}})],
   css: {postcss: {plugins: [postcssAutoprefixer]}},
 }
 const development = (context: ConfigEnv): UserConfig => ({build: {outDir: `out/build/${context.mode}`}})

@@ -5,6 +5,12 @@
 .container
   min-height: 100dvh
 
+.titleBar
+  @include titlebar
+    background: black
+    @include light
+      background: white
+
 .notFound
   display: grid
   place-content: center

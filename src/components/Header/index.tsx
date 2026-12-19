@@ -3,6 +3,7 @@ import type {SoundMode} from '#src/lib/sound.ts'
 import type {FunctionComponent, ReactNode} from 'react'
 
 import clsx from 'clsx'
+import FuguHeader from 'fugu-header'
 import {FiCommand, FiPause, FiPlay, FiRefreshCw, FiSettings, FiVolume2, FiVolumeX} from 'react-icons/fi'
 import {Link} from 'wouter'
 
@@ -69,7 +70,7 @@ const Header: FunctionComponent<Props> = ({demo, endpoint, interval, onHelp, onP
       state.error && ['last error', state.error.message],
     ]} title='Connection'
   />
-  return <header className={css.header}>
+  return <FuguHeader className={css.header}>
     {interactive ? <Link className={css.brand} href='/home'><img className={css.logo} alt='' src={icon} /><span className={css.name}>wtop</span></Link> : <div className={css.brand}><img className={css.logo} alt='' src={icon} /><span className={css.name}>wtop</span></div>}
     <Tip className={css.host} content={hostTooltip}>
       <span className={css.hostname}>{info?.hostname ?? (demo ? 'simulation' : endpoint)}</span>
@@ -98,7 +99,7 @@ const Header: FunctionComponent<Props> = ({demo, endpoint, interval, onHelp, onP
         <Link className={css.iconButton} aria-label='Setup' href={setupHref}><FiSettings /></Link>
       </Tip>
     </>}
-  </header>
+  </FuguHeader>
 }
 
 export default Header

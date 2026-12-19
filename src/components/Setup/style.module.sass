@@ -7,6 +7,8 @@
   user-select: text
   @include narrow
     padding: 20px 12px 40px
+  @include titlebar
+    padding-top: calc(env(titlebar-area-height, 0px) + 20px)
 
 .hero
   display: flex

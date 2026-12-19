@@ -4,6 +4,18 @@
   gap: 10px
   min-width: 0
   padding: 2px 2px 0
+  // fugu-header places the header in the title bar and keeps it at its 100% size at any page zoom
+  @include titlebar
+    container-type: inline-size
+    padding: 0 8px 0 10px
+    background: black
+    @include light
+      background: white
+    // The window controls take away part of the viewport width, so the header measures itself instead.
+    @container (width < 760px)
+      .os,
+      .uptime
+        display: none
 
 .brand
   display: flex

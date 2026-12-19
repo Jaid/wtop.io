@@ -7,6 +7,7 @@
       "dependencies": {
         "antimono": "0.1.0",
         "clsx": "2.1.1",
+        "fugu-header": "0.2.0",
         "mount-root": "0.5.0",
         "msgpackr": "2.1.4",
         "react": "19.3.1",
@@ -655,6 +656,8 @@
     "fs-extra": ["fs-extra@11.4.1", "", { "dependencies": { "graceful-fs": "^4.2.0", "jsonfile": "^6.0.1", "universalify": "^2.0.0" } }, "sha512-KYAb4c9BJQI6QqGKthV68OHe0badztdXJWKo0WtBA9IuCFPTKvE5ZdUBglP833aMjhaSPNO4A5j/EkzZtGlKjA=="],
 
     "fsevents": ["fsevents@2.3.3", "", { "os": "darwin" }, "sha512-5xoDfX+fL7faATnagmWPpbFtwh/R77WmMMqqHGS65C3vvB0YHrgF+B1YmZ3441tMj5n63k0212XNoJwzlhffQw=="],
+
+    "fugu-header": ["fugu-header@0.2.0", "", { "peerDependencies": { "react": "^19.3.0" } }, "sha512-0DWPTjUq55KMhIShKpxsZ86m5OsKBl4w3K4WV6LMYemgdgvF76KEx01p4+0QBAJqr6h1js7iyfDf1OPlh6Fysg=="],
 
     "gensync": ["gensync@1.0.0-beta.2", "", {}, "sha512-3hN7NaskYvMDLQY55gnW3NQ+mesEAepTqlg+VEbj7zzqEMBVNhzcGYYeqFo/TlYz6eQiFcp1HcsCZO+nGgS8zg=="],
 

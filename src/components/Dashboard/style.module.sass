@@ -8,6 +8,11 @@
     height: 100dvh
   @include narrow
     padding: 8px
+  // the header leaves the flow for the title bar
+  @include titlebar
+    padding-top: calc(env(titlebar-area-height, 0px) + 10px)
+    @include narrow
+      padding-top: calc(env(titlebar-area-height, 0px) + 8px)
 
 .grid
   display: flex
