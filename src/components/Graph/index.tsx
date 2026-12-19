@@ -43,7 +43,7 @@ type Props = {
   windowSeconds: number
 }
 
-const prefersReducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
+const prefersReducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 /**
  * Canvas time series graph that scrolls smoothly at display refresh rate between samples.
  */

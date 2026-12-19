@@ -22,14 +22,14 @@ import {useDashboardSettings} from '#src/lib/dashboardSettings.ts'
 import {isFilterActive, parseFilterButton, toggleFilter} from '#src/lib/filterButtons.ts'
 import {formatBytes, formatCpuCell, formatDateTime, formatDuration, formatNumber, formatPercent, formatRate} from '#src/lib/format.ts'
 import {buildDisplayRows, defaultDirection, holdRowOrder, stateDescriptions} from '#src/lib/monitor/processes.ts'
-import {defaultColumns, selectedKeys} from '#src/lib/preferences.ts'
+import {selectedKeys} from '#src/lib/preferences.ts'
 
 import css from './style.module.sass'
 
 type Props = {
   argvMode: ArgvMode
-  columns?: string
-  dateFormat?: DateFormat
+  columns: string
+  dateFormat: DateFormat
   destructive: boolean
   filter: string
   filterButtons: ReadonlyArray<string>
@@ -64,7 +64,6 @@ type Column = {
 type RenderContext = {
   argvMode: ArgvMode
   collapsed: Set<string>
-  cores: number
   dateFormat: DateFormat
   interactive: boolean
   toggleCollapsed: (key: string) => void
@@ -239,7 +238,7 @@ const useElementWidth = (ref: RefObject<HTMLElement | null>) => {
   const [width, setWidth] = useState(1200)
   useLayoutEffect(() => {
     const element = ref.current
-    if (!element || typeof ResizeObserver === 'undefined') {
+    if (!element) {
       return
     }
     const observer = new ResizeObserver(entries => {
@@ -253,7 +252,7 @@ const useElementWidth = (ref: RefObject<HTMLElement | null>) => {
 const ProcessPanel: FunctionComponent<Props> = props => {
   const {interactive} = useDashboardSettings()
   const HeaderCell = interactive ? 'button' : 'span'
-  const {filterButtons, columns: selectedColumns = defaultColumns, dateFormat = 'technical', argvMode, destructive, filter, filterRef, frame, history, onFilterChange, onSignal, onSortChange, onToggle, sampleCount, showAgent, showKernel, sort, tree, reverse, onReverse} = props
+  const {filterButtons, columns: selectedColumns, dateFormat, argvMode, destructive, filter, filterRef, frame, history, onFilterChange, onSignal, onSortChange, onToggle, sampleCount, showAgent, showKernel, sort, tree, reverse, onReverse} = props
   const initialDirection = defaultDirection(sort)
   const direction = reverse ? (initialDirection === 'asc' ? 'desc' : 'asc') : initialDirection
   const [selectedKey, setSelectedKey] = useState<string>()
@@ -300,7 +299,7 @@ const ProcessPanel: FunctionComponent<Props> = props => {
   const detailRow = selectedRow ?? (selectedKey ? selectedSnapshot : undefined)
   useLayoutEffect(() => {
     const element = scrollRef.current
-    if (!element || typeof ResizeObserver === 'undefined') {
+    if (!element) {
       return
     }
     const observer = new ResizeObserver(entries => {
@@ -408,7 +407,6 @@ const ProcessPanel: FunctionComponent<Props> = props => {
     argvMode,
     tree,
     collapsed,
-    cores: frame.cpu.cores.length,
     toggleCollapsed: key => setCollapsed(current => {
       const next = new Set(current)
       if (next.has(key)) {

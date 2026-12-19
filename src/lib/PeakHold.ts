@@ -8,7 +8,7 @@ export type PeakSample = {
 /** A monotonic queue lets old peaks expire without extending lower ones. */
 export class PeakHold {
   private readonly queue: Array<PeakSample> = []
-  constructor(readonly holdMs = 5000) {}
+  constructor(readonly holdMs: number) {}
   add(sample: PeakSample) {
     if (!Number.isFinite(sample.value)) {
       return

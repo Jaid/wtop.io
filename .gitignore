@@ -19,9 +19,7 @@
 # Bun
 node_modules/
 
-# Python and local deployment state
-__pycache__/
-*.py[cod]
+# Local deployment state
 .env.*
 !.env.example
 .wrangler/

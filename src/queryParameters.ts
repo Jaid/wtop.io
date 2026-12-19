@@ -71,7 +71,7 @@ export const defaults = {
   protocol: 'http' as 'http' | 'https',
   /** path prefix of the Docker Engine API, for reverse proxies that serve it below a sub path */
   path: '',
-  /** process refresh interval in milliseconds */
+  /** milliseconds between samples */
   interval: 1000,
   /** seconds of history shown in graphs */
   history: 120,

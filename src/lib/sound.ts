@@ -101,9 +101,6 @@ export const playSound = (name: SoundName, mode: SoundMode = 'all') => {
   if (!shouldPlaySound(mode, name)) {
     return
   }
-  if (typeof AudioContext === 'undefined') {
-    return
-  }
   try {
     context ??= new AudioContext
     if (context.state === 'suspended') {

@@ -22,7 +22,7 @@ type Props = {
   argvMode: ArgvMode
   childCount: number
   cores: number
-  dateFormat?: DateFormat
+  dateFormat: DateFormat
   destructive: boolean
   gone: boolean
   history?: ProcessHistory
@@ -72,7 +72,7 @@ const SignalButton: FunctionComponent<{
     </button>
   </Tip>
 }
-const ProcessDetails: FunctionComponent<Props> = ({dateFormat = 'technical', argvMode, childCount, cores, destructive, gone, history, onClose, onFilter, onSelectPid, onSignal, parent, row}) => {
+const ProcessDetails: FunctionComponent<Props> = ({dateFormat, argvMode, childCount, cores, destructive, gone, history, onClose, onFilter, onSelectPid, onSignal, parent, row}) => {
   const [otherSignal, setOtherSignal] = useState<Signal>('HUP')
   const [copied, setCopied] = useState(false)
   const argv = presentArgv(row.argv, argvMode)

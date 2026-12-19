@@ -9,7 +9,7 @@ const toRgb = (color: string): [number, number, number] => {
     return cached
   }
   if (probe === undefined) {
-    probe = typeof document === 'undefined' ? null : document.createElement('canvas').getContext('2d', {willReadFrequently: true})
+    probe = document.createElement('canvas').getContext('2d', {willReadFrequently: true})
   }
   if (!probe) {
     return [128, 128, 128]

@@ -352,7 +352,7 @@ export class SimulatedHost {
     add(lo, 180_000 * random.range(0.5, 1.5), 0)
     lo.txBytes = lo.rxBytes
     lo.txPackets = lo.rxPackets
-    add(tailscale, 40_000 * random.range(0.2, 2), 90_000 * random.range(0.2, 2) + (backingUp ? 0 : 0))
+    add(tailscale, 40_000 * random.range(0.2, 2), 90_000 * random.range(0.2, 2))
     add(docker, tx * 0.35, rx * 0.3)
     add(bridge, 400_000 * traffic * random.range(0.5, 1.5), 350_000 * traffic * random.range(0.5, 1.5))
   }
@@ -935,7 +935,6 @@ export class SimulatedHost {
       container: key,
       parent: shim.pid,
       age,
-      restart: () => this.scheduleContainerRestart(key),
     })
   }
   step(dt: number) {

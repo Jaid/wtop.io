@@ -33,16 +33,14 @@ const write = (store: Store) => {
     listener()
   }
 }
-if (typeof window !== 'undefined') {
-  globalThis.addEventListener('storage', event => {
-    if ('key' in event && (event.key === storageKey || event.key === null)) {
-      snapshot = read()
-      for (const listener of listeners) {
-        listener()
-      }
+globalThis.addEventListener('storage', (event: StorageEvent) => {
+  if (event.key === storageKey || event.key === null) {
+    snapshot = read()
+    for (const listener of listeners) {
+      listener()
     }
-  })
-}
+  }
+})
 
 export const saveBearer = (endpoint: string, token: string) => {
   const store = {...snapshot}

@@ -7,7 +7,6 @@ type ContainerStartContext = {
   container: ContainerKey
   host: SimulatedHost
   parent: number
-  restart: () => void
 }
 
 type ContainerDefinition = {
