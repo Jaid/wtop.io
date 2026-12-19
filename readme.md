@@ -12,7 +12,7 @@ The interface includes CPU/core charts, memory and swap, network and disk rates,
 
 ## develop
 
-Bun 1.4.2 is the pinned runtime. No private Mage packages or source checkout are required.
+Use the Bun version pinned in `package.json`. CI and the default collector image use that same pin. The project uses `bun check` for type checking; type-aware ESLint rules still require the TypeScript Classic API.
 
 ~~~sh
 bun install --frozen-lockfile

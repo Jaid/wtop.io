@@ -1,6 +1,3 @@
-@import-normalize
-@import-sanitize
-
 @font-face
   font-family: main
   src: local("Geologica"), local("Geologica NF"), local("Geologica Regular")
@@ -8,6 +5,7 @@
 
 :root
   color-scheme: dark light
+  overflow-wrap: break-word
   background: black
   color: white
   font-family: Twitter Color Emoji, main, Symbols Nerd Font, Geologica, system-ui, sans-serif
@@ -110,6 +108,15 @@ textarea
 
 button
   cursor: pointer
+
+:disabled
+  cursor: not-allowed
+
+canvas, img, svg
+  vertical-align: middle
+
+textarea
+  resize: vertical
 
 ::selection
   background: oklch(70% 0.14 160 / 40%)

@@ -4,7 +4,6 @@ import babelPlugin from '@rolldown/plugin-babel'
 import reactPlugin, {reactCompilerPreset} from '@vitejs/plugin-react'
 import postcssAutoprefixer from 'autoprefixer'
 import cssnano from 'cssnano-preset-advanced'
-import postcssNormalize from 'postcss-normalize'
 import {defineConfig, mergeConfig} from 'vite'
 import mediaMixinsPlugin from 'vite-plugin-media-mixins'
 import titlePlugin from 'vite-plugin-title'
@@ -13,7 +12,7 @@ const common: UserConfig = {
   build: {target: 'esnext'},
   resolve: {dedupe: ['react', 'react-dom']},
   plugins: [titlePlugin(), reactPlugin(), babelPlugin({presets: [reactCompilerPreset()]}), mediaMixinsPlugin()],
-  css: {postcss: {plugins: [postcssNormalize() as any, postcssAutoprefixer]}},
+  css: {postcss: {plugins: [postcssAutoprefixer]}},
 }
 const development = (context: ConfigEnv): UserConfig => ({build: {outDir: `out/build/${context.mode}`}})
 const production = (): UserConfig => ({
