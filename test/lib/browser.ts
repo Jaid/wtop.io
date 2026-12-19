@@ -1,4 +1,3 @@
-import {existsSync} from 'node:fs'
 import {join} from 'node:path'
 
 import puppeteer from 'puppeteer-core'
@@ -28,13 +27,9 @@ export const createStaticServer = (folder = 'dist') => {
   })
 }
 export const launchBrowser = () => {
-  const candidates = [Bun.env.BROWSER_PATH, Bun.which('chrome'), Bun.which('chromium'), Bun.which('chromium-browser'), Bun.which('brave'), 'C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files/BraveSoftware/Brave-Browser/Application/brave.exe', '/usr/bin/google-chrome']
-  const executablePath = candidates.find((path): path is string => Boolean(path && existsSync(path)))
-  if (!executablePath) {
-    throw new Error('Set BROWSER_PATH to a Chromium-compatible browser executable.')
-  }
+  const executablePath = Bun.env.BROWSER_PATH
   return puppeteer.launch({
-    executablePath,
+    ...executablePath ? {executablePath} : {channel: 'chrome'},
     headless: true,
     // Pixel readbacks demote accelerated canvases to software rendering, which repaints identical frames with different antialiasing.
     args: ['--no-sandbox', '--disable-dev-shm-usage', '--disable-accelerated-2d-canvas'],

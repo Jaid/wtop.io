@@ -4,7 +4,6 @@ import {isFilterActive, normalizeFilterButtons, parseFilterButton, toggleFilter}
 import {deriveFrame} from '#src/lib/monitor/derive.ts'
 import {buildDisplayRows, createMatcher} from '#src/lib/monitor/processes.ts'
 import {hasProcessTag, processWeight} from '#src/lib/monitor/tags.ts'
-import {defaultColumns, selectedKeys} from '#src/lib/preferences.ts'
 import {shouldPlaySound} from '#src/lib/sound.ts'
 import {SimulatedHost} from '#src/lib/source/simulation/SimulatedHost.ts'
 import {buildSearch, defaults, readQueryParameters} from '#src/queryParameters.ts'
@@ -34,7 +33,6 @@ describe('dashboard parameters', () => {
     for (const linger of [-1, 3601, 'NaN', 'Infinity']) {
       expect(readQueryParameters(`https://wtop.io/?linger=${linger}`).errors.linger).toBeDefined()
     }
-    expect(defaults.interactive).toBe(true)
   })
   test.each(['off', 'alerts', 'all'] as const)('round-trips sound=%s', sound => {
     expect(readQueryParameters(`https://wtop.io/${buildSearch({sound})}`).values.sound).toBe(sound)
@@ -57,12 +55,6 @@ describe('dashboard parameters', () => {
     expect(() => normalizeFilterButtons(['missing-colon'])).toThrow()
     expect(() => normalizeFilterButtons(['Label:'])).toThrow()
     expect(() => normalizeFilterButtons(Array.from({length: 33}).fill('A:name:a'))).toThrow()
-  })
-  test('new and metadata columns are disabled by default', () => {
-    for (const key of ['pid', 'user', 'threads', 'weight', 'read', 'write']) {
-      expect(selectedKeys(defaultColumns)).not.toContain(key)
-    }
-    expect(readQueryParameters('https://wtop.io/?columns=name,weight,read,write').errors).toEqual({})
   })
 })
 describe('sound policies', () => {

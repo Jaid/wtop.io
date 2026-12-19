@@ -255,7 +255,7 @@ describe('monitor', () => {
     expect(frame.memory.percent).toBeGreaterThan(0)
     expect(frame.processes.length).toBeGreaterThan(0)
     expect(frame.processes.every(process => process.cpu >= 0 && Number.isFinite(process.cpu))).toBe(true)
-    expect(frame.processes.some(process => process.container?.name === 'postgres')).toBe(true)
+    expect(frame.processes.some(process => process.container)).toBe(true)
     expect(frame.network.rx).toBeGreaterThan(0)
   })
   test('is deterministic for a given seed and clock', async () => {

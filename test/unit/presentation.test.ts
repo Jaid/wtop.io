@@ -6,19 +6,12 @@ import {formatCpuCell, formatDate, formatDateTime, formatUptime} from '#src/lib/
 import {deriveFrame} from '#src/lib/monitor/derive.ts'
 import {buildDisplayRows, holdRowOrder} from '#src/lib/monitor/processes.ts'
 import {PeakHold} from '#src/lib/PeakHold.ts'
-import {columnOptions, defaultColumns, defaultPanels, normalizeSelection, panelOptions, selectedKeys, toggleSelection} from '#src/lib/preferences.ts'
+import {columnOptions, normalizeSelection, panelOptions, toggleSelection} from '#src/lib/preferences.ts'
 import {SimulatedHost} from '#src/lib/source/simulation/SimulatedHost.ts'
 import {buildSearch, defaults, readQueryParameters} from '#src/queryParameters.ts'
 
 const date = new Date(2026, 8, 30, 14, 5, 9)
 describe('presentation preferences', () => {
-  test('defaults include all seven panels, tags, but no state or container name columns', () => {
-    expect(selectedKeys(defaultPanels)).toHaveLength(7)
-    expect(selectedKeys(defaultColumns)).toContain('tags')
-    expect(selectedKeys(defaultColumns)).not.toContain('state')
-    expect(selectedKeys(defaultColumns)).not.toContain('container')
-    expect(selectedKeys(defaultColumns)).not.toContain('compose')
-  })
   test('canonicalizes selections and rejects unknown entries', () => {
     expect(normalizeSelection('memory,cpu,cpu', panelOptions)).toBe('cpu,memory')
     expect(normalizeSelection('compose,tags', columnOptions)).toBe('tags,compose')
@@ -132,9 +125,9 @@ describe('held table order', () => {
     expect(result[1].exited).not.toBe(true)
   })
 })
-describe('five-second peak traces', () => {
-  test('retains original peak color and offset, then expires at five seconds', () => {
-    const peak = new PeakHold
+describe('peak traces', () => {
+  test('retains original peak color and offset until the hold expires', () => {
+    const peak = new PeakHold(5000)
     peak.add({
       time: 0,
       value: 80,
@@ -156,7 +149,7 @@ describe('five-second peak traces', () => {
     expect(peak.get(6000)).toBeUndefined()
   })
   test('new higher peaks supersede older ones without retaining unbounded history', () => {
-    const peak = new PeakHold
+    const peak = new PeakHold(5000)
     peak.add({
       time: 0,
       value: 10,

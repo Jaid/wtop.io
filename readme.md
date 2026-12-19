@@ -23,7 +23,7 @@ bun run test:browser
 bun run test:collector
 ~~~
 
-The browser suite requires Chrome, Chromium or Brave; set BROWSER_PATH when automatic discovery is insufficient. The collector suite runs in the Bun distroless Docker image; it needs Docker but no other local runtime. It also works with a remote Docker daemon because test sources are streamed, not bind-mounted.
+The browser suite launches the installed Chrome; set BROWSER_PATH to use another Chromium-based browser. The collector suite runs in the Bun distroless Docker image; it needs Docker but no other local runtime. It also works with a remote Docker daemon because test sources are streamed, not bind-mounted.
 
 Production: **bun run build** writes **dist/**. Development artifacts go to **out/build/development/**. **bun run preview** serves the production build. **bun run validate** checks lint, unit/DOM tests and production browser behavior. Collector and opt-in live-host checks remain explicit.
 
