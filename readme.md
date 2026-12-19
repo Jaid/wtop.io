@@ -89,7 +89,7 @@ Edit **src/lib/procfs/collector/*.ts**, then run **bun run generate**. The check
 
 ## tests
 
-Unit tests cover query validation, endpoint-scoped credentials, Docker framing and bounds, concurrent collector reuse, foreign-container refusal, configuration isolation, idle recreation, no-retry signals, process identity, rate derivation and monitor races. DOM tests run in a separate process so Happy DOM cannot replace transport globals in other suites. Production browser tests cover real user actions, synthetic Docker requests over CORS, and /home, /setup and /demo across three viewport sizes and two themes.
+Unit tests cover query validation, endpoint-scoped credentials, Docker framing and bounds, concurrent collector reuse, foreign-container refusal, configuration isolation, idle recreation, no-retry signals, process identity, rate derivation and monitor races. DOM tests run in Bun’s Happy DOM test environment, isolated from the other suites. Production browser tests cover real user actions, synthetic Docker requests over CORS, and /home, /setup and /demo across three viewport sizes and two themes.
 
 **bun run smoke:docker** is opt-in. Set WTOP_DOCKER_URL, and optionally WTOP_DOCKER_BEARER, to an authorized Linux daemon. It creates a privileged collector with a ten-second idle lease, verifies two clients sharing it and private snapshots, then checks automatic removal. Do not run it against a daemon you do not control.
 
