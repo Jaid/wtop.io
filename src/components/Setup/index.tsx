@@ -145,9 +145,19 @@ const Setup: FunctionComponent = () => {
       history.replaceState(history.state, '', target)
     }
   }, [search])
+  const clearCredentialDraft = () => {
+    setBearerInput('')
+    setStorageError(undefined)
+    setShowBearer(false)
+  }
   const set = (key: keyof QueryParameters) => (value: string) => {
+    const endpointChanged = ['host', 'path', 'port', 'protocol'].includes(key)
+    if (endpointChanged) {
+      clearCredentialDraft()
+    }
     setDraft(current => ({
       ...current,
+      bearer: endpointChanged ? '' : current.bearer,
       [key]: value,
     }))
     requestRef.current?.abort()
@@ -197,12 +207,6 @@ const Setup: FunctionComponent = () => {
       })
     }
   }
-  useEffect(() => {
-    // A credential draft belongs to one endpoint and must never follow an endpoint switch.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setBearerInput('')
-    setStorageError(undefined)
-  }, [endpointKey])
   const persistToken = (token: string) => {
     if (!endpointKey) {
       return false
@@ -443,7 +447,9 @@ const Setup: FunctionComponent = () => {
           ><FiPlay aria-hidden />Try the demo</Link>
           <button
             className={css.ghost} type='button' onClick={() => {
-              setDraft(toDraft({...defaults}))
+              requestRef.current?.abort()
+              clearCredentialDraft()
+              setDraft(toDraft(defaults))
               setTest(undefined)
             }}
           ><FiRotateCcw aria-hidden />Reset</button>
